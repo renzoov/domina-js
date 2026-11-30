@@ -67,7 +67,7 @@ export const proyectos: Proyecto[] = [
   { numero: 8, slug: 'notificaciones-toast', titulo: 'Notificaciones toast', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'Tu propia librería de avisos, que vas a reutilizar en otros proyectos.',
     temas: ['Web Components', 'Módulos', 'Animaciones'] },
-  { numero: 9, slug: 'calendario', titulo: 'Calendario con eventos', nivel: 'intermedio', tamano: 'chico',
+  { numero: 9, slug: 'calendario', titulo: 'Calendario con eventos', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'Anota eventos, muévelos de día y expórtalos a tu calendario.',
     temas: ['Temporal', '<dialog>', 'IndexedDB'] },
   { numero: 10, slug: 'control-de-gastos', titulo: 'Control de gastos con reactividad propia', nivel: 'intermedio', tamano: 'destacado-der',

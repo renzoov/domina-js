@@ -1,0 +1,477 @@
+---
+slug: calendario
+carpeta: 09-calendario
+horas: 7
+intro: 'Un calendario que muestra la semana como el <b>cartel de un festival</b>: cada día tiene su cabeza de cartel, el evento con foto en letras enormes. Los eventos se crean en un <code>&lt;dialog&gt;</code>, se mueven de día <b>arrastrándolos</b>, se guardan en el navegador con IndexedDB (fotos incluidas) y se exportan a <code>.ics</code> para tu calendario de siempre. Una segunda vista, la <b>rueda</b>, gira el mes hasta dejar arriba el día elegido. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 12 pasos.'
+lecciones: [biblioteca-estandar/fechas, biblioteca-estandar/intl, colecciones/agrupar, navegador/guardar-datos, asincronia/promesas, navegador/dom, navegador/accesibilidad, navegador/eventos, navegador/dialogos-y-popovers, navegador/formularios, navegador/arrastrar-y-soltar, navegador/archivos, navegador/canvas-y-svg, navegador/estilos-y-animacion]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+Cada pieza tiene su lección, y cada paso la enlaza. Lo nuevo son dos ideas que aparecen apenas un programa trabaja con días del calendario.
+
+### Un día no es un instante
+
+`new Date()` es un **instante**: un punto exacto en el tiempo, que en Lima es una fecha y en Madrid puede ser otra. Un día del calendario, «el 24 de diciembre», no tiene hora ni zona horaria. Si lo guardas como `Date`, la zona horaria se mete sola y te corre el día:
+
+```js
+new Date("2026-12-24").getDate()   // 23 en Lima: "2026-12-24" se lee como medianoche UTC,
+                                   // y en Lima eso todavía es el 23 a las 7 de la noche
+```
+
+`Temporal.PlainDate` ([Fechas](/biblioteca-estandar/fechas)) es justo un día de calendario. Suma días y meses sin sorpresas, sabe en qué día de la semana cae y cuántos días tiene su mes:
+
+```js
+const dia = Temporal.PlainDate.from("2026-12-24");
+dia.add({ days: 8 }).toString()   // "2027-01-01"
+dia.dayOfWeek                     // 4 (jueves: 1 es lunes, 7 es domingo)
+```
+
+Temporal ya llegó a los navegadores principales, pero no a todas las versiones que siguen en uso. Por eso cada función de fechas del proyecto tiene un **plan B con `Date`**, siempre en UTC, para que la zona horaria no se meta. Y las fechas se guardan como texto `'2026-12-24'`: ese formato se ordena y se compara con `<` y `>` tal cual, porque va del año al día.
+
+### Un solo día con Tab: roving tabindex
+
+Una grilla de 42 días con un Tab en cada uno obliga a apretar Tab 42 veces para salir de ella. El patrón *roving tabindex* ([Accesibilidad](/navegador/accesibilidad)) lo resuelve: solo **un** día tiene `tabindex="0"` y todos los demás `-1`. Tab entra a la grilla y sale de una vez, y adentro se recorre con las flechas. Cuando las flechas mueven el día, el `0` se muda con él.
+
+```html
+<div role="grid">
+  <div role="row">
+    <div role="gridcell" tabindex="-1">9</div>
+    <div role="gridcell" tabindex="0" aria-selected="true">10</div>  <!-- el único con Tab -->
+    <div role="gridcell" tabindex="-1">11</div>
+  </div>
+</div>
+```
+
+`role="grid"`, `row` y `gridcell` le dicen a un lector de pantalla que es una grilla, y `aria-label` en cada día dice la fecha completa y cuántos eventos tiene.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** Vas a ver la barra lateral, la barra de arriba y el cartel todavía vacío. No necesita internet.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página. Desde el paso 4, la pestaña **Application** (Aplicación) › **IndexedDB** te muestra lo que se guardó.
+4. **Mira `app.js`.** Tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`. Escribe el código de cada paso en su lugar.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae:
+
+- la **barra lateral**: el mes (vacío), el selector del primer día de la semana, las cuatro **pulseras** (categorías), «Hoy» y la luna;
+- la **barra de arriba**, el título del cartel y dos secciones: la **semana** y la **rueda** (escondida);
+- el **`<dialog>`** con el formulario de un evento;
+- tres **plantillas** `<template>`: una columna del cartel, la cabeza de cartel y un evento del line-up;
+- las **fotos** de los eventos de ejemplo, en `fotos/`.
+
+<Nota tipo="consejo">
+Si algo se guardó mal mientras pruebas, borra la base y vuelve a empezar con los ejemplos: en la pestaña Application, **Storage › Clear site data**.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="09-calendario" slug="calendario">
+
+Las bases del proyecto:
+
+- `IDIOMA`: `'es-PE'`. `CATEGORIAS`: un objeto con la clave de cada pulsera y su nombre (`personal: 'Personal'`, `paseos`, `estudio`, `feriados`).
+- El `estado`: los `eventos`, el día de `hoy`, el día `elegido` (decide qué semana o mes se ve), la `vista` (`'semana'`), `inicioSemana` (`'auto'`), las categorías `ocultas` (un `Set`), el evento que se está `editando`, la `fotoNueva` del formulario, la `semanaPintada` y el `giro` de la rueda.
+- Los elementos, con un atajo: `const $ = (selector) => document.querySelector(selector)`. `campos` es `formulario.elements`: cada campo por su `name`.
+
+Y unas ayudas que vas a usar en todo el proyecto:
+
+- `crear(etiqueta, propiedades, ...hijos)`: crea un elemento, le copia las propiedades con `Object.assign` y le agrega los hijos. Separa `dataset` con desestructuración ([Desestructuración](/objetos/desestructuracion-y-spread)), porque `dataset` no se puede reemplazar: hay que copiarle las claves.
+- `plural(n, palabra)`: `'1 evento'`, `'3 eventos'`. `mayuscula(texto)`. `buscarEvento(id)`. `anunciar(texto)`, que escribe en el `#anuncio` para el lector de pantalla.
+
+<Comprueba>
+
+```js
+crear("b", { textContent: "Cusco", dataset: { cat: "paseos" } })   // <b data-cat="paseos">Cusco</b>
+plural(2, "evento")   // "2 eventos"
+campos.titulo         // <input name="titulo" …>
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Con `Object.assign(elemento, { textContent: 'x', ariaLabel: 'y' })` puedes poner propiedades de ARIA también: `ariaLabel`, `ariaPressed`, `role`.
+- `{ dataset, ...propiedades } = {}` separa `dataset` del resto, y el `= {}` permite llamar a `crear('div')` sin propiedades.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="09-calendario" slug="calendario">
+
+Las fechas ([Fechas](/biblioteca-estandar/fechas)). Guarda `Temporal` en una constante, `T`: si el navegador no lo tiene, es `undefined`, y cada función usa su plan B.
+
+- `aISO(año, mes, dia)` arma `'2026-12-05'` con `padStart`. `comoDate(iso)` devuelve la medianoche **UTC** de ese día. `primeroDelMes(iso)` y `numeroDeDia(iso)`.
+- `hoyISO()`: `T.Now.plainDateISO()`. Plan B: año, mes y día de `new Date()` (aquí sí la fecha **local**: hoy es el día de tu computadora).
+- `sumarDias(iso, dias)` y `sumarMeses(iso, meses)`: con Temporal, `.add({ days })` y `.add({ months })`. Plan B: `setUTCDate` (Date pasa sola al mes siguiente) y, para los meses, cuidar que el 31 de enero más un mes sea el 28 de febrero.
+- `diaDeSemana(iso)`: 1 es lunes y 7 domingo, como en Temporal. `Date` da 0 para el domingo: `getUTCDay() || 7`.
+- `diasDelMes(iso)`, `diasEntre(desde, hasta)` (con Temporal, `until(...).days`) y `semanaDelAño(iso)`, el número de semana ISO.
+
+<Comprueba>
+
+```js
+sumarDias("2026-12-31", 1)    // "2027-01-01"
+sumarMeses("2026-01-31", 1)   // "2026-02-28"
+diaDeSemana("2026-12-01")     // 2 (martes)
+diasDelMes("2028-02-10")      // 29
+semanaDelAño("2026-12-31")    // 53
+```
+
+Para probar el plan B, cambia un momento la primera línea del paso por `const T = undefined;`, recarga y repite las cuentas: tienen que dar lo mismo. Después vuelve a dejarla como estaba.
+
+</Comprueba>
+
+<Pistas>
+
+- El día 0 de un mes es el último del anterior: `new Date(Date.UTC(2028, 2, 0))` es el 29 de febrero de 2028. Así sale `diasDelMes` con Date.
+- La semana ISO: busca el jueves de esa semana (`sumarDias(iso, 4 - diaDeSemana(iso))`); la semana 1 es la que tiene el primer jueves del año.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="09-calendario" slug="calendario">
+
+Intl ([Intl](/biblioteca-estandar/intl)). Arma una vez los formatos que vas a usar, todos con `timeZone: 'UTC'` (así leen la medianoche UTC de `comoDate` sin correrla de día): el mes con su año, solo el mes, el día de la semana corto y largo, la fecha larga y el día con el mes.
+
+- `formatear(iso, formato)` usa uno de ellos y le quita los puntos (algunos idiomas escriben «jue.»).
+- `diaCorto(iso)`: `'jue 24'`.
+- `rangoDeFechas(desde, hasta)` usa `formatRange`, que junta dos fechas sin repetir lo que comparten: «21–27 de diciembre», o «30 de noviembre – 6 de diciembre» si cambia el mes (y con el año, si cambia el año).
+
+En qué día empieza la semana depende del país: en Perú y en México, el domingo; en España, el lunes. `new Intl.Locale(navigator.language)` lo sabe: `getWeekInfo().firstDay` (algunos navegadores lo tienen como propiedad, `weekInfo`). `primerDiaDeSemana()` usa eso si el selector dice `auto`, y si no, el número que eligió la persona. `inicioDeSemana(iso)` retrocede hasta ese día.
+
+<Comprueba>
+
+```js
+formatear("2026-12-24", "largo")            // "jueves, 24 de diciembre"
+rangoDeFechas("2026-12-21", "2026-12-27")   // "21–27 de diciembre"
+new Intl.Locale("es-ES").getWeekInfo()      // { firstDay: 1, … }  lunes
+new Intl.Locale("es-PE").getWeekInfo()      // { firstDay: 7, … }  domingo
+```
+
+</Comprueba>
+
+<Pistas>
+
+- El retroceso es un resto: `(diaDeSemana(iso) - primero + 7) % 7` días. El `+ 7` evita un número negativo.
+- Si el navegador no tiene ninguno de los dos, `info?.firstDay ?? 1`: lunes.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="09-calendario" slug="calendario">
+
+IndexedDB, una base de datos dentro del navegador ([Guardar datos](/navegador/guardar-datos)). A diferencia de `localStorage`, guarda objetos de verdad, también archivos, como las fotos que elige la persona.
+
+Primero, `ejemplos()`: los eventos con que arranca el cartel, alrededor de **hoy** (así nunca se ve vacío), más los feriados de Perú de este año y el siguiente. Cada evento es `{ id, titulo, inicio, fin, hora, categoria, foto }`: `fin` es igual a `inicio` si dura un día, `hora` es `null` si es de todo el día y `foto` es una dirección, un archivo o `null`. El `id` sale de `crypto.randomUUID()`.
+
+IndexedDB trabaja con **pedidos** que avisan con eventos (`onsuccess`, `onerror`). Envuélvelos en promesas ([Promesas](/asincronia/promesas)) para usar `await`:
+
+- `abrirBase()` abre la base `'cartelera'`. En `onupgradeneeded`, que corre **solo la primera vez**, crea el almacén `'eventos'` (con `keyPath: 'id'`) y agrega los ejemplos.
+- `operar(modo, pedir)` abre una transacción, hace el pedido y resuelve en `oncomplete`, cuando todo quedó guardado.
+- Con ella, `leerEventos()` (`getAll`), `guardarEvento(evento)` (`put`, que crea o reemplaza) y `borrarEvento(id)`.
+
+Por último, `urlDeFoto(evento)`. Una foto puede ser una dirección (las de ejemplo) o un archivo (`Blob`) que subió la persona. Un `<img>` necesita una dirección: `URL.createObjectURL(blob)` crea una. Guárdalas en un `Map` para no crear dos para la misma foto.
+
+<Comprueba>
+
+```js
+base = await abrirBase();
+(await leerEventos()).length   // 46: 18 ejemplos y 28 feriados
+```
+
+En la pestaña Application › IndexedDB › cartelera › eventos están todos.
+
+</Comprueba>
+
+<Pistas>
+
+- La segunda vez que abres la base, `onupgradeneeded` no corre: los ejemplos no se duplican. Para volver a empezar, borra la base en Application.
+- `proximo('12-24')`: si la fecha ya pasó este año, la del año siguiente. Compara los textos: `'2026-12-24' >= hoy`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="09-calendario" slug="calendario">
+
+Los eventos de cada día ([Agrupar datos](/colecciones/agrupar)). Un viaje del 27 al 30 tiene que aparecer en los cuatro días. `ocurrencias(desde, hasta)` arma una lista con **una entrada por día y evento**: `{ dia, evento, numero, total }` (es el día `numero` de `total`). Se salta los eventos de pulseras apagadas y los que no tocan esos días.
+
+Después, `Object.groupBy(lista, (o) => o.dia)` la agrupa por día: `{ '2026-12-28': [...], '2026-12-29': [...] }`. Ordena cada día con `porImportancia`: primero los que tienen foto, después los de varios días, después por hora. **El primero de cada día es su cabeza de cartel.**
+
+`cuando(ocurrencia)` dice cuándo es, en pocas palabras: «20:00», «Todo el día» o «sáb 12 → mar 15 · día 2 de 4».
+
+Y el esqueleto que mueve todo:
+
+- `pintar()`, que por ahora está vacía. Cada paso siguiente le agrega una línea.
+- `elegir(dia, enfocarEn)`: cambia el día elegido, pinta y, si se pide, devuelve el foco a ese día dentro de un contenedor.
+- `arrancar()`: anota hoy, abre la base, lee los eventos y pinta. Si IndexedDB falla (algunas ventanas privadas), usa los ejemplos y avisa. Al final del archivo, en el arranque, se llama `arrancar()`.
+
+<Comprueba>
+
+```js
+const semanaQueViene = ocurrencias(estado.hoy, sumarDias(estado.hoy, 6));
+Object.keys(semanaQueViene)                // los días con algo
+semanaQueViene[estado.hoy][0].evento.titulo // la cabeza de cartel de hoy
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Para recorrer los días, el `for` puede usar textos: `for (let dia = desde; dia <= hasta; dia = sumarDias(dia, 1))`. Funciona porque las fechas ISO se comparan como texto.
+- `Boolean(b.evento.foto) - Boolean(a.evento.foto)` da `1`, `0` o `-1`: `true - false` es `1`.
+- `||` encadena los criterios: si el primero empata (`0`), decide el siguiente.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="09-calendario" slug="calendario">
+
+La grilla del mes, con *roving tabindex*. `pintarMes()`:
+
+1. Busca el primer día del mes y retrocede al inicio de su semana; calcula cuántas semanas hacen falta (cinco o seis).
+2. Escribe el título del mes con `formatear`.
+3. Arma una fila de encabezado con siete `role="columnheader"` (las dos primeras letras de cada día) y una fila (`role="row"`) por semana.
+4. Cada día es un `role="gridcell"` con su número, `data-dia`, `tabIndex` 0 solo si es el elegido (los demás -1), `aria-selected` y un `aria-label` completo con `etiquetaDeDia`. Las clases marcan los días de otro mes, hoy, los que tienen eventos (con el color de su cabeza de cartel en `data-cat`) y los de la semana que se ve en el cartel.
+
+Agrega `pintarMes()` a `pintar()`.
+
+Las teclas van en un objeto, `TECLAS`: cada una es una función que recibe un día y devuelve otro (← y → un día, ↑ y ↓ una semana, Inicio y Fin el principio y el fin de la semana, RePág y AvPág un mes). `navegarConTeclas(contenedor)` escucha `keydown`, busca la función de esa tecla y llama a `elegir(nuevoDia, contenedor)`. Con `preventDefault()`, las flechas no desplazan la página.
+
+Un clic en un día también lo elige, y los botones ‹ › del mes saltan un mes.
+
+<Comprueba>
+
+Haz clic en un día y usa las flechas: el borde celeste se mueve, y el mes cambia solo al pasar el último día. Tab sale de la grilla de una vez. En la consola:
+
+```js
+mini.querySelectorAll('[tabindex="0"]').length   // 1
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Como `pintar()` vuelve a crear la grilla, el día que tenía el foco desaparece. Por eso `elegir` busca el día nuevo con `` `[data-dia="${dia}"]` `` y le da `focus()` después de pintar.
+- `aria-selected` necesita texto: `String(dia === estado.elegido)`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="09-calendario" slug="calendario">
+
+El cartel de la semana ([El DOM](/navegador/dom)).
+
+`pintarBarra()` escribe el rango de la semana con `rangoDeFechas`, el número de semana, el título del cartel (el mes, con el año en naranja) y las etiquetas de los botones ‹ ›.
+
+`pintarSemana()` arma los siete días de la semana elegida, pide sus `ocurrencias` y crea una columna por día con `crearColumna`, a partir de la plantilla `#plantilla-dia`:
+
+- el número y el día de la semana, y las clases `es-hoy` y `elegido`;
+- la **cabeza de cartel** (el primero del día) con `crearCabeza`: su foto o, si no tiene, la inicial enorme sobre las rayas de su color; la cinta con la categoría (y los días, si son varios); el título y `cuando`. El tamaño de la letra depende de la palabra más larga: una variable CSS, `--largo`, y el CSS hace el resto;
+- el resto del día, con `crearActo`;
+- si no hay nada, un botón «Día libre» con `data-agregar`, que en el paso 8 abre el formulario en ese día.
+
+Las columnas se animan al entrar, pero **solo cuando cambia la semana**: guarda en `estado.semanaPintada` la semana que pintaste, y agrega la clase `entra` (con `--k`, su orden) solo si es otra.
+
+`pintarViene` muestra abajo los tres eventos siguientes. Agrega a `pintar()` la barra, mostrar u ocultar cada vista con `hidden` y, si la vista es la semana, `pintarSemana()`. Une los botones ‹ › (una semana) y «Hoy».
+
+<Comprueba>
+
+Recarga: el cartel muestra la semana de hoy, con fotos, cabezas de cartel y la columna de hoy en naranja. Con ‹ › cambias de semana y las columnas entran una tras otra. En el mes de la izquierda, la semana del cartel se ve resaltada.
+
+</Comprueba>
+
+<Pistas>
+
+- `plantilla.content.firstElementChild.cloneNode(true)` copia la plantilla.
+- Para la palabra más larga: `Math.max(...titulo.split(' ').map((p) => p.length))`.
+- `toSorted` ([Cambiar sin mutar](/colecciones/cambiar-sin-mutar)) ordena una copia: `estado.eventos` queda como estaba.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="09-calendario" slug="calendario">
+
+El formulario, en un `<dialog>` ([Diálogos](/navegador/dialogos-y-popovers), [Formularios](/navegador/formularios)).
+
+`dialogo.showModal()` lo abre encima de todo, atrapa el foco adentro y lo devuelve al cerrar. El formulario tiene `method="dialog"`: cualquier botón submit lo cierra y deja su `value` en `dialogo.returnValue` (`'guardar'`, `'cancelar'` o `'eliminar'`). Escape y el clic afuera (`closedby="any"`) lo cierran con `returnValue` vacío.
+
+Las fechas se escriben como **día/mes/año**. Un `<input type="date">` las mostraría en el formato del idioma de cada computadora (en una en inglés, mes/día/año), así que son campos de texto:
+
+- `aDiaMesAño('2026-12-24')` da `'24/12/2026'`, y `deDiaMesAño('24/12/2026')` lo devuelve a ISO, o `null` si no es una fecha que exista (como el 31/02). Usa una expresión regular ([Expresiones regulares](/biblioteca-estandar/expresiones-regulares)) y `diasDelMes`.
+- Mientras se escribe, las barras se ponen solas: «24122026» queda «24/12/2026».
+- El botón del calendario abre el selector del navegador con `showPicker()`, en un `<input type="date">` escondido, y copia lo que se elige como día/mes/año.
+
+`abrirFormulario(evento, dia)` llena los campos (de un evento o vacíos en ese día), muestra Eliminar solo al editar y abre el diálogo. `actualizarCampos()` revisa lo que depende de otros campos: con `setCustomValidity` marca una fecha mal escrita o un «Hasta» anterior a «Desde» (así el formulario no se envía); si son varios días, desactiva la hora; y pinta el borde con el color de la pulsera.
+
+Al cerrarse (`close`), si fue «guardar», `guardarFormulario()` lee todo con `new FormData(formulario)`, crea o actualiza el evento, lo guarda, elige su día y le devuelve el foco. Si fue «eliminar», `eliminar(evento)`.
+
+Para abrirlo: «Nuevo evento», un clic en cualquier evento (delegación en `document`, con `closest('[data-evento]')`), «Día libre» y Enter en un día del mes.
+
+<Comprueba>
+
+Haz clic en «Nuevo evento», escribe un título, «24122026» en Desde y guarda: el cartel salta a esa semana con tu evento. Escribe «31/02/2026» en Hasta: el navegador no deja guardar y explica por qué. Haz clic en un evento: el formulario se abre lleno, con Eliminar.
+
+</Comprueba>
+
+<Pistas>
+
+- Los campos desactivados **no vienen** en el `FormData`: si la hora está desactivada, `datos.get('hora')` es `null`. Justo lo que quieres.
+- Un grupo de radios se lee y se escribe con `.value`: `campos.categoria.value = 'paseos'`.
+- La foto nueva es un `File`, que es un `Blob`: IndexedDB la guarda tal cual. Guárdala en `estado.fotoNueva` hasta que se guarde el formulario.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="09-calendario" slug="calendario">
+
+Arrastrar y soltar ([Arrastrar y soltar](/navegador/arrastrar-y-soltar)). Los eventos ya tienen `draggable="true"`. Todo lo que tiene `data-dia` es un destino: las columnas, los días del mes y la tarjeta de «Hoy».
+
+Los cuatro eventos, delegados en `document`:
+
+- `dragstart`: anota qué evento se arrastra y **desde qué día** (el `data-dia` de su columna). Pon el título en `dataTransfer` y, en el próximo cuadro (`requestAnimationFrame`), la clase `levantado`: el navegador ya tomó la imagen que sigue al cursor.
+- `dragover`: si estás sobre un destino, `preventDefault()` (eso dice «aquí se puede soltar») e ilumínalo con la clase `destino`.
+- `drop`: mueve el evento los días que hay entre el origen y el destino, con `moverEvento(id, dias)`. Así un viaje de cuatro días se mueve **entero**, aunque lo agarres de su tercer día.
+- `dragend`: limpia todo, también si se soltó en otro lado.
+
+`moverEvento` suma los días a `inicio` y a `fin`, guarda, anuncia el cambio y pinta.
+
+Sin mouse: **Shift + ← →** sobre un evento enfocado lo mueve un día, y el foco lo sigue.
+
+<Comprueba>
+
+Arrastra un evento a otra columna: la columna se ilumina en verde con «Soltar aquí» y, al soltar, el cartel se reordena. Arrástralo a un día del mes de la izquierda: sale del cartel y su punto aparece en ese día. Recarga: sigue donde lo dejaste.
+
+</Comprueba>
+
+<Pistas>
+
+- Sin `preventDefault()` en `dragover`, el navegador no dispara `drop`.
+- Al soltar, `pintar()` borra el elemento que arrastrabas, y su `dragend` ya no llega a `document`. Por eso `drop` limpia antes de mover.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="09-calendario" slug="calendario">
+
+La barra lateral y las preferencias.
+
+- **Las pulseras** son botones con `aria-pressed`. `pintarPulseras()` cuenta los eventos del mes por categoría con `Object.groupBy` y escribe el número en cada una. Un clic agrega o quita la categoría de `estado.ocultas` y vuelve a pintar: como todo pasa por `ocurrencias`, el cartel, el mes y el `.ics` del paso 12 respetan el filtro solos.
+- **Hoy**: `pintarHoy()` lista los eventos de hoy. La sección lleva `data-dia` con la fecha de hoy: también se puede soltar un evento ahí.
+- **La luna** se calcula: cada 29,53 días hay luna nueva, así que basta saber cuándo hubo una (el 6 de enero de 2000, a las 18:14 UTC). `cicloDeLuna(iso)` dice en qué parte del ciclo está (0 nueva, 0,25 creciente, 0,5 llena, 0,75 menguante), y `fasesDelMes` busca los días en que el ciclo cruza cada una. Es un promedio: puede correrse un día.
+- **Las preferencias** (vista, primer día de la semana y pulseras apagadas) van en `localStorage`, dentro de `try…catch`: si no se puede guardar, la página igual funciona.
+
+Agrega a `pintar()` las tres funciones nuevas y a `arrancar()` `leerPreferencias()`. Une el selector de la semana y los botones Semana / Rueda.
+
+<Comprueba>
+
+Apaga la pulsera Personal: desaparecen sus eventos del cartel y del mes. Recarga: sigue apagada. Cambia «La semana empieza el» a domingo: el mes y el cartel se reacomodan. En diciembre de 2026, la luna llena cae el jueves 24.
+
+</Comprueba>
+
+<Pistas>
+
+- La luna nueva es cuando el ciclo **vuelve a empezar**: al terminar el día el ciclo es menor que al empezar.
+- Un `Set` no se guarda con `JSON.stringify`: pásalo a array con `[...estado.ocultas]` y vuelve con `new Set(...)`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={11} proyecto="09-calendario" slug="calendario">
+
+La rueda del mes ([Estilos y animación](/navegador/estilos-y-animacion), [SVG](/navegador/canvas-y-svg)).
+
+Cada día va en un ángulo: el día `n`, en `(n - 1) × 360° / días del mes`. El CSS ya sabe ubicarlo: a cada pieza le das `--a`, su ángulo, y la clase `en-anillo`. Toda la rueda comparte `--giro`, un ángulo **registrado con `@property`** en el CSS: por eso se puede animar con `transition`. Al cambiar `--giro`, todo gira hasta dejar el día elegido arriba.
+
+`pintarRueda()`:
+
+1. Calcula el giro: el día elegido, arriba. Para que no dé una vuelta entera al pasar del 31 al 1, suma la diferencia **más corta** al giro anterior (entre -180° y 180°).
+2. La banda: un `conic-gradient` con un tramo por día, del color de su cabeza de cartel.
+3. Los viajes: un `<path>` de SVG por evento de varios días, un arco desde su primer día hasta el último. Los elementos de SVG se crean con `createElementNS`.
+4. Por cada día: un botón con su número (con *roving tabindex*, como el mes), la foto de su cabeza de cartel como una cuenta alrededor del anillo (`draggable`, con su `data-dia`) y un punto por evento por dentro.
+5. El disco del centro y el panel de la derecha muestran el día elegido.
+
+Agrega a `pintar()` la rueda y une las flechas (`navegarConTeclas(anillo)`) y el clic de los días.
+
+<Comprueba>
+
+Toca «Rueda»: el anillo gira hasta dejar hoy arriba. Elige otro día con las flechas o con un clic: gira por el camino corto. Elige el primer día del viaje a Cusco: su recorrido es un arco. Arrastra una foto a otro día del anillo.
+
+</Comprueba>
+
+<Pistas>
+
+- Un punto del círculo, con 0° arriba y en el sentido del reloj: `x = r × sen(ángulo)`, `y = -r × cos(ángulo)`. `Math.sin` y `Math.cos` usan radianes: `grados × Math.PI / 180`.
+- El arco del SVG: `M x1 y1 A r r 0 grande 1 x2 y2`, donde `grande` es 1 si el arco pasa de 180°.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={12} proyecto="09-calendario" slug="calendario">
+
+Exportar a `.ics` ([Archivos](/navegador/archivos)). Es el formato que entienden Google Calendar, Outlook y el calendario del teléfono, y es **texto**: una línea por dato, con saltos `\r\n`.
+
+`aICS(eventos)` arma el texto:
+
+- empieza con `BEGIN:VCALENDAR`, `VERSION:2.0` y `PRODID`;
+- cada evento va entre `BEGIN:VEVENT` y `END:VEVENT`, con un `UID` único y un `DTSTAMP` (cuándo se exportó);
+- con hora: `DTSTART:20261210T163000` (sin zona horaria: se pone a esa hora donde estés) y `DURATION:PT1H`;
+- de todo el día: `DTSTART;VALUE=DATE:20261227` y `DTEND;VALUE=DATE:20261231`. Ojo: el final es el día **siguiente** al último, porque no se incluye;
+- en el título, la barra, el punto y coma y la coma llevan una barra antes (`escaparICS`);
+- ninguna línea pasa de 75 caracteres: `doblar` las corta y sigue en la próxima con un espacio.
+
+`descargar(texto, nombre)` mete el texto en un `Blob`, le crea una dirección con `URL.createObjectURL`, hace clic en un `<a download>` temporal y libera la dirección. El botón exporta lo que dejan ver las pulseras.
+
+<Comprueba>
+
+Toca «Exportar .ics»: se descarga `cartelera.ics`. Ábrelo con el bloc de notas para verlo, o impórtalo en Google Calendar (Configuración › Importar y exportar). En la consola:
+
+```js
+aICS([buscarEvento(estado.eventos[0].id)])
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `'2026-12-24'.replaceAll('-', '')` da `'20261224'`.
+- `/[\\;,]/g` encuentra los tres signos; `` (signo) => `\\${signo}` `` les pone la barra.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- Que un día del calendario no es un instante: `Temporal.PlainDate`, y un plan B con `Date` siempre en UTC.
+- A guardar fechas como texto ISO, que se ordena y se compara tal cual.
+- `Intl.DateTimeFormat` con `formatRange`, e `Intl.Locale` para saber en qué día empieza la semana.
+- `Object.groupBy` para repartir eventos por día.
+- Una grilla accesible con *roving tabindex*: un solo Tab, y las flechas adentro.
+- `<dialog>` con `showModal()`, un formulario con `method="dialog"`, `FormData` y `setCustomValidity`.
+- IndexedDB envuelto en promesas, también para guardar archivos.
+- Arrastrar y soltar con delegación, y una alternativa con el teclado.
+- `@property` para animar un ángulo y SVG creado desde JavaScript.
+- A armar un formato de texto (`.ics`) y descargarlo con `Blob`.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Semana Santa.** Los feriados móviles dependen de la fecha de Pascua, que se calcula con el algoritmo «anónimo gregoriano».
+- **Eventos que se repiten.** Cada semana o cada año, guardando la regla (por ejemplo `{ cada: 'semana' }`) en vez de cada copia, y repartiéndolos en `ocurrencias`.
+- **Importar un `.ics`.** Leer el archivo con `await archivo.text()` y entender `DTSTART` y `SUMMARY`.
