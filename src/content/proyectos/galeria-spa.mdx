@@ -1,0 +1,313 @@
+---
+slug: galeria-spa
+carpeta: 17-galeria-spa
+horas: 6
+intro: 'Una galería de fotos que es <b>una sola página</b>: tiene su propio router, con direcciones como <code>#/todas/cusco</code>, y anima el paso de una página a otra con <b>View Transitions</b>. Las fotos se comprimen a WebP <b>en un Web Worker</b>, sin salir de tu navegador: comparas el antes y el después con una línea que se arrastra, mueves la calidad y ves el cambio en vivo. Trae diez fotos de ejemplo y acepta las tuyas, arrastrándolas. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 10 pasos.'
+lecciones: [navegador/fetch, navegador/navegacion, navegador/estilos-y-animacion, navegador/web-workers, asincronia/combinadores, navegador/archivos, navegador/arrastrar-y-soltar, biblioteca-estandar/intl, navegador/guardar-datos]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Un router propio
+
+En una **aplicación de una sola página** (SPA), el navegador carga un solo HTML y JavaScript cambia lo que se ve. Para que cada «página» tenga su dirección (y funcionen los marcadores y el botón atrás), la app usa el **hash**: lo que va después del `#`. Cambiarlo no recarga nada, y el navegador avisa con el evento `hashchange` ([Navegación e historial](/navegador/navegacion)).
+
+El **router** es la pieza que traduce la dirección en qué mostrar. Tiene una lista de patrones, y algunos trozos empiezan con `:`, que son **parámetros**:
+
+```js
+coincidir('/:lista/:id', '/todas/cusco');   // { lista: 'todas', id: 'cusco' }
+coincidir('/subir', '/todas');              // null: no coincide
+```
+
+### Otro hilo: un Web Worker
+
+JavaScript corre en **un solo hilo**: mientras comprime una foto de 2000 px, no puede atender un clic ni mover una animación. Un **Web Worker** es otro hilo, con su propio código y sin acceso a la página ([Web Workers y mensajería](/navegador/web-workers)). Se hablan con mensajes:
+
+```js
+trabajador.postMessage({ id: 1, archivo });            // la página le manda la foto
+trabajador.onmessage = ({ data }) => { /* data.blob */ };  // y recibe la comprimida
+```
+
+Un mensaje no es una llamada a una función: no devuelve nada. Para poder usar `await comprimir(foto)`, cada pedido lleva un número, y la respuesta con ese número resuelve su promesa.
+
+### Blobs y direcciones de objeto
+
+Un **Blob** es un trozo de bytes con su tipo: `image/jpeg`, `image/webp`. Un archivo que sueltas en la página es un `File`, que es un Blob con nombre ([Archivos](/navegador/archivos)). Para mostrarlo en un `<img>` sin subirlo a ningún lado, `URL.createObjectURL(blob)` le da una dirección del tipo `blob:http://…`. Esa dirección guarda los bytes en memoria hasta que llamas a `URL.revokeObjectURL`.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Ábrelo con Live Server** (en VS Code, clic derecho en `index.html` › «Open with Live Server»). Con doble clic no funciona: el navegador no deja leer las fotos con `fetch` ni crear el Worker desde `file://`.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae tres columnas:
+
+- **el menú** (`.lateral`): tres enlaces, `#/todas`, `#/favoritas` y `#/subir`, y la tarjeta de «Ahorraste»;
+- **la página del medio** (`.principal`): tres secciones, de las que se ve una (la lista, la de subir y la de una dirección que no existe), y la zona para soltar fotos;
+- **la foto elegida** (`.vista`): el antes y el después, la calidad, los pesos, «Favorita» y «Descargar».
+
+Y un `<template id="plantilla-fila">` con una fila de la tabla. En el teléfono, el CSS pone todo en una columna y el menú abajo, como pestañas.
+
+<Nota tipo="consejo">
+Las fotos de ejemplo de `fotos/` son JPEG de 2000 px, como los de una cámara: pesan entre 96 kB y 1,1 MB. Así la compresión tiene algo que ahorrar.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="17-galeria-spa" slug="galeria-spa">
+
+Los datos, los formatos y la lista.
+
+- `EJEMPLOS`: las diez fotos de ejemplo, cada una con su `id` (el nombre del archivo en `fotos/`), su nombre y su lugar.
+- `estado.fotos`: una foto por ejemplo, con `original` y `webp` vacíos. Los llenan los pasos 2 y 6. `estado` también guarda la lista que se ve (`todas` o `favoritas`) y la foto elegida.
+- `peso(bytes)` escribe el peso con [Intl](/biblioteca-estandar/intl) y `style: 'unit'`: `'kilobyte'` da «402 kB» y `'megabyte'`, «3,1 MB». Un kilobyte son 1000 bytes.
+- `cambio(antes, despues)` da el porcentaje con `style: 'percent'` y `signDisplay`, con el signo menos tipográfico: «−87 %».
+
+`pintarLista()` clona la fila del `<template>` por cada foto: el enlace va a `#/todas/cusco`, y la miniatura es el mismo archivo de `fotos/`. `pintarFila(fila, foto)` llena los números de una fila. Se separa porque se llama muchas veces: cada vez que una foto cambia, `actualizarFoto(foto)` repinta solo su fila.
+
+<Comprueba>
+
+La tabla muestra las diez fotos, todavía sin pesos. En la consola:
+
+```js
+peso(3100000)       // "3,1 MB"
+cambio(1000, 130)   // "−87 %"
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={2} proyecto="17-galeria-spa" slug="galeria-spa">
+
+Las fotos, con [fetch](/navegador/fetch). Un `<img>` muestra la foto, pero para comprimirla hacen falta sus **bytes**. `fetch(foto.archivo)` la pide, y `respuesta.blob()` entrega su contenido como un Blob.
+
+`fetch` no falla con un 404: la promesa se cumple igual, con `ok` en `false`. Por eso `cargarFoto` revisa `respuesta.ok` y lanza un error.
+
+`cargarEjemplos()` pide las diez **a la vez**, con `Promise.allSettled` ([Combinadores de promesas](/asincronia/combinadores)): espera a que terminen todas, bien o mal. Con `Promise.all`, la primera que fallara cortaría las demás. Si alguna falla, el aviso explica por qué; si la página está abierta con doble clic (`file:`), dice que hace falta Live Server.
+
+<Comprueba>
+
+La columna «Original» muestra cuánto pesa cada foto. En la consola:
+
+```js
+estado.fotos[0].original   // Blob {size: 1140306, type: 'image/jpeg'}
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={3} proyecto="17-galeria-spa" slug="galeria-spa">
+
+El router.
+
+- `RUTAS`: los patrones, en orden. `/subir` va primero, porque `/:lista` también coincidiría con él.
+- `coincidir(patron, ruta)` parte los dos en trozos por `/`. Si no tienen la misma cantidad, no coinciden. Un trozo con `:` guarda el valor (con `decodeURIComponent`, por si trae tildes o espacios); uno sin `:` tiene que ser igual.
+- `resolver(hash)` quita el `#` y prueba cada ruta. `:lista` solo vale `todas` o `favoritas`: con otra cosa sigue buscando. Si nada coincide, la página es `perdida`. El hash vacío es `/todas`.
+- `navegar()` resuelve el hash y llama a `mostrar(destino)`, que esconde las secciones que no van, cambia el título y `document.title`, marca el enlace del menú con `aria-current="page"` y vuelve a pintar la lista.
+
+Un listener de `hashchange` llama a `navegar()`. Los enlaces son `<a href="#/...">` comunes: el navegador cambia el hash, guarda la página en el historial, y el botón atrás funciona sin hacer nada.
+
+Al cambiar de página, el foco pasa al título (que tiene `tabindex="-1"`): así un lector de pantalla anuncia la página nueva.
+
+<Comprueba>
+
+Haz clic en «Favoritas», en «Subir», en una foto, y prueba el botón atrás. Escribe `#/hola` al final de la dirección: aparece la página de «no existe». En la consola:
+
+```js
+coincidir('/:lista/:id', '/todas/cusco')   // {lista: 'todas', id: 'cusco'}
+resolver('#/nada').pagina                  // "perdida"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- La lista de favoritas está vacía por ahora: la llena el paso 10.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="17-galeria-spa" slug="galeria-spa">
+
+Las transiciones, con View Transitions ([Estilos y animación](/navegador/estilos-y-animacion)).
+
+`document.startViewTransition(cambio)` toma una foto de la página, corre `cambio` y anima del antes al después. Por defecto es un fundido de toda la página. Lo que tiene `view-transition-name` se anima aparte: en `estilos.css`, la página del medio se llama `pagina`, y sale hacia arriba mientras la nueva entra.
+
+**La miniatura que crece.** Si dos elementos tienen el mismo nombre, uno en la foto de antes y otro en la de después, el navegador lleva uno hasta el otro. `animar(destino)` le pone `view-transition-name: foto` a la miniatura de la fila elegida, y dentro del cambio se lo pasa a la foto grande. El nombre no puede estar en dos elementos a la vez: por eso se lo quita a uno antes de dárselo al otro.
+
+`animar` devuelve `false` si el navegador no tiene `startViewTransition` o si la persona pidió menos movimiento (`prefers-reduced-motion`). En `navegar()`, una línea nueva: `if (animar(destino)) return;`. Si no anima, sigue al `mostrar` de siempre.
+
+<Comprueba>
+
+Elige una foto: la miniatura vuela hasta la vista grande. Cambia de página: la del medio se desliza.
+
+</Comprueba>
+
+<Pistas>
+
+- Si llega otra navegación antes de que termine la animación, la primera se salta, y su promesa `ready` se rechaza. `transicion.ready.catch(() => {})` evita el error en la consola.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="17-galeria-spa" slug="galeria-spa">
+
+El compresor, en un Web Worker.
+
+**El código del Worker** es la función `compresor()`. Un Worker se crea con la dirección de un archivo; aquí, en lugar de otro archivo, la función se convierte en texto (`` `(${compresor})()` ``), el texto en un Blob, y el Blob en una dirección. Por eso la función **no puede usar nada de afuera**: corre en otro hilo, que no ve las variables de la página. Recibe el lado máximo como parte del mensaje.
+
+Dentro del Worker:
+
+1. `createImageBitmap(archivo)` lee la foto;
+2. un **`OffscreenCanvas`**, un canvas sin página, la dibuja más chica: el lado mayor queda en 1600 px;
+3. `convertToBlob({ type: 'image/webp', quality })` la guarda como WebP. La calidad va de 0 a 1;
+4. `postMessage` devuelve el Blob y las medidas. Si algo falla, devuelve el error.
+
+**La promesa.** `comprimir(archivo, calidad)` le pone un número al pedido, guarda su `resolver` y su `rechazar` en el Map `pendientes`, y manda el mensaje. El listener de `message` busca el pedido por su número y lo cumple.
+
+**Dos planes B.** Safari no sabe crear WebP: `convertToBlob` entrega un PNG, y en ese caso se usa JPEG. Y si el navegador no tiene `OffscreenCanvas`, `comprimirEnLaPagina` hace lo mismo en la página, con un `<canvas>` común.
+
+<Comprueba>
+
+```js
+const r = await comprimir(estado.fotos[3].original, 60);
+r.blob            // Blob {size: 70738, type: 'image/webp'}
+r.ancho, r.alto   // 1600 850
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `imagen.close()` libera la foto grande apenas se dibujó: un mapa de bits de 2000 × 1500 ocupa 12 MB de memoria.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="17-galeria-spa" slug="galeria-spa">
+
+La cola. Las fotos se comprimen **de a una**: el Worker es un solo hilo, y mandarle diez a la vez no sería más rápido.
+
+- `encolar(foto)` la marca «En cola», la agrega a la lista `cola` y llama a `procesarCola()`.
+- `procesarCola()` saca la primera, la comprime con `await` y sigue, mientras haya. Si ya hay una vuelta en marcha (`procesando`), no empieza otra: la que corre toma las fotos nuevas.
+- `guardarResultado(foto, resultado)` guarda el Blob y las medidas. Si el Blob no es WebP, avisa una vez.
+
+`cargarEjemplos` encola cada foto al terminar de traerla. Debajo de la tabla, «Comprimiendo 3 de 10» y su barra. A la izquierda, `pintarAhorro()` suma los pesos de antes y de después, y la barra muestra qué parte del peso original queda.
+
+<Comprueba>
+
+Recarga: las fotos se comprimen una tras otra, y mientras tanto la página responde (prueba a cambiar de página). Ahorras entre 50 % y 80 % en cada una.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={7} proyecto="17-galeria-spa" slug="galeria-spa">
+
+El antes y el después.
+
+**Dos fotos, una encima de la otra.** Abajo, el original; arriba, la comprimida, recortada con `clip-path: inset(0 0 0 var(--corte))`: se ve solo a la derecha de la línea. Un `<input type="range">` invisible cubre la foto. Al arrastrarlo (o usar las flechas del teclado), cambia `--corte` y la línea se mueve.
+
+**Las direcciones.** `guardarResultado` crea la dirección de la WebP con `URL.createObjectURL`. Antes, libera la anterior con `revokeObjectURL`: al cambiar la calidad (paso 8) se reemplaza muchas veces, y sin liberarlas el navegador guardaría todas.
+
+`pintarVista()` muestra la foto elegida: el título, las medidas, las dos imágenes, los tres pesos y la barra. Si el navegador comprimió en JPEG, las etiquetas lo dicen. **Descargar** es un `<a download="cusco.webp">` que apunta a la dirección de la WebP.
+
+<Comprueba>
+
+Elige una foto y arrastra la línea. A 100 % de zoom casi no hay diferencia; acércate a un borde con mucho detalle (las hojas, las nubes). «Descargar WebP» la guarda.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={8} proyecto="17-galeria-spa" slug="galeria-spa">
+
+La calidad en vivo. Al mover «Calidad», la foto se vuelve a comprimir y la vista cambia mientras arrastras.
+
+El control manda decenas de eventos `input` por segundo, y cada compresión tarda un momento. Si cada evento pidiera una, la cola del Worker crecería sin parar, y la foto mostraría valores viejos durante un rato. Por eso:
+
+- hay **a lo más un pedido en marcha** (`recomprimiendo`);
+- si llegan valores mientras tanto, se guarda **solo el último** (`calidadPendiente`);
+- al terminar el pedido, si hay un valor pendiente, se comprime ese.
+
+Así, si mueves la calidad de 80 a 20, se comprime con 80 (ya estaba), quizás con algún valor del medio y, seguro, con 20.
+
+<Comprueba>
+
+Baja la calidad a 10 y mira el cielo: aparecen los bloques de la compresión. El peso baja en vivo.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={9} proyecto="17-galeria-spa" slug="galeria-spa">
+
+Subir fotos ([Arrastrar y soltar](/navegador/arrastrar-y-soltar)). Una zona para soltar necesita tres eventos:
+
+- `dragover`, con `preventDefault()`: sin eso, el navegador no deja soltar y abre la foto en la pestaña;
+- `dragleave`, para quitar el resaltado. Se dispara también al pasar sobre un hijo de la zona: por eso revisa `relatedTarget`;
+- `drop`: los archivos vienen en `evento.dataTransfer.files`.
+
+El `<input type="file" multiple>` hace lo mismo con un clic. Las dos cosas llaman a `agregarArchivos(archivos)`, que deja solo las imágenes de hasta 40 MB, arma un `id` a partir del nombre del archivo («Mi gato.jpg» da `mi-gato-1`), las pone arriba de la lista, las encola y navega a la primera.
+
+La miniatura de una foto subida es su dirección de objeto. Y dos listeners en `window` evitan que una foto soltada fuera de las zonas abra en la pestaña.
+
+<Comprueba>
+
+Arrastra fotos de tu computadora a la zona de abajo, o a la página «Subir». Aparecen arriba, se comprimen y la primera se abre en grande. Nada sale de tu navegador: ábrelo con la red desconectada y funciona igual.
+
+</Comprueba>
+
+<Pistas>
+
+- Una foto de iPhone en HEIC no se puede leer en Chrome: `createImageBitmap` falla, y la fila dice «No se pudo».
+- Las fotos subidas viven en memoria: al recargar, se van. Guardarlas en IndexedDB es una de las ideas de abajo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="17-galeria-spa" slug="galeria-spa">
+
+Las favoritas, en [localStorage](/navegador/guardar-datos).
+
+Las favoritas son un **Set** de ids: marcar es `add`, desmarcar es `delete`, y preguntar es `has`. localStorage guarda texto, así que se guardan como una lista con `JSON.stringify([...favoritas])`. Al leer, si no hay nada guardado (o el JSON está roto), empiezan con cuatro fotos de ejemplo.
+
+El botón «Favorita» tiene `aria-pressed`: un lector de pantalla dice «Favorita, presionado». En la lista de favoritas, desmarcar una la saca de la tabla.
+
+<Comprueba>
+
+Marca una foto, ve a «Favoritas» y recarga: sigue ahí.
+
+</Comprueba>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A traer archivos con **fetch** como **Blobs**, y a esperar muchos pedidos con `Promise.allSettled`.
+- Un **router propio**: rutas con parámetros, `hashchange` y el foco en el título al cambiar de página.
+- **View Transitions**: la página que se desliza y la miniatura que viaja con `view-transition-name`.
+- Un **Web Worker** creado desde una función, y `postMessage` envuelto en **promesas** con un Map de pedidos.
+- A comprimir con `createImageBitmap`, **`OffscreenCanvas`** y `convertToBlob`, con planes B para Safari.
+- Una **cola** que procesa de a uno, y a no ahogar al Worker quedándote con el último valor.
+- **`URL.createObjectURL`** y por qué liberar cada dirección con `revokeObjectURL`.
+- **Arrastrar y soltar** archivos con `DataTransfer`.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Guardar las fotos subidas** en IndexedDB, como los paseos del proyecto 16: un Blob se guarda tal cual.
+- **Varios Workers.** `navigator.hardwareConcurrency` dice cuántos núcleos hay: reparte la cola entre varios Workers.
+- **AVIF.** Prueba `type: 'image/avif'` en `convertToBlob` y compara los pesos (no todos los navegadores lo crean).

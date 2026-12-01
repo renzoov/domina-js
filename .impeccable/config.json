@@ -344,6 +344,60 @@
         ],
         "createdAt": "2026-12-01T16:20:56.828Z",
         "reason": "False positive: the closed <dialog> is measured; .compras has 26px 30px padding when open"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "proyectos/17-galeria-spa/final/index.html"
+        ],
+        "createdAt": "2026-12-01T22:31:18.443Z",
+        "reason": "Falso positivo: las <img> de la plantilla y del antes/después las completa app.js; el CSS las esconde mientras no tienen src"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "proyectos/17-galeria-spa/final/index.html"
+        ],
+        "createdAt": "2026-12-01T22:31:18.615Z",
+        "reason": "Falso positivo: las dos fotos del antes/después llenan el recuadro de borde a borde a propósito, como en el boceto aprobado"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "proyectos/17-galeria-spa/final/estilos.css"
+        ],
+        "createdAt": "2026-12-01T22:31:18.790Z",
+        "reason": "El usuario eligió «Gris con un acento» con Inter en la página de decisión; fijado en el brief"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "proyectos/17-galeria-spa/inicial/index.html"
+        ],
+        "createdAt": "2026-12-01T22:31:18.946Z",
+        "reason": "Falso positivo: las <img> de la plantilla y del antes/después las completa app.js; el CSS las esconde mientras no tienen src"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "proyectos/17-galeria-spa/inicial/index.html"
+        ],
+        "createdAt": "2026-12-01T22:31:19.116Z",
+        "reason": "Falso positivo: las dos fotos del antes/después llenan el recuadro de borde a borde a propósito, como en el boceto aprobado"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "proyectos/17-galeria-spa/inicial/estilos.css"
+        ],
+        "createdAt": "2026-12-01T22:31:19.282Z",
+        "reason": "El usuario eligió «Gris con un acento» con Inter en la página de decisión; fijado en el brief"
       }
     ]
   }

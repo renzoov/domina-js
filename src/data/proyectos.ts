@@ -94,7 +94,7 @@ export const proyectos: Proyecto[] = [
     temas: ['Geolocalización', 'SVG', 'Service Worker'] },
 
   // ── Avanzado ──
-  { numero: 17, slug: 'galeria-spa', titulo: 'Galería SPA con compresor', nivel: 'avanzado', tamano: 'destacado',
+  { numero: 17, slug: 'galeria-spa', titulo: 'Galería SPA con compresor', nivel: 'avanzado', tamano: 'destacado', publicado: true,
     resumen: 'Una galería con router propio y transiciones, que comprime tus fotos sin salir del navegador.',
     puntos: ["Un router propio, con transiciones animadas entre páginas", "Subir fotos arrastrándolas", "Comprimirlas a WebP en un Web Worker, sin servidor", "Comparar el antes y el después"],
     temas: ['Router', 'View Transitions', 'Workers'] },

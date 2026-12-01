@@ -50,6 +50,10 @@ const ABRIR_SW = `Puedes abrir \`index.html\` con doble clic, pero el Service Wo
 y lo deja instalar) solo trabaja servido por http. Para probarlo, en VS Code instala la extensión
 Live Server, haz clic derecho en \`index.html\` y elige «Open with Live Server».`;
 
+const ABRIR_WORKER = `Este proyecto lee las fotos de ejemplo con fetch y las comprime en un Web Worker, y el navegador
+no deja hacer ninguna de las dos cosas si abres \`index.html\` con doble clic. Ábrelo con un servidor local:
+en VS Code, instala la extensión Live Server, haz clic derecho en \`index.html\` y elige «Open with Live Server».`;
+
 const LEEME_INICIAL = (titulo, slug, carpeta, archivo, modulos) => `# ${titulo}: el punto de partida
 
 El HTML y el CSS ya están hechos. Tú escribes el JavaScript en \`${archivo}\`, paso a paso,
@@ -59,13 +63,15 @@ Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/
 
 Cada paso tiene su lugar en \`${archivo}\`, entre \`// PASO n\` y \`// FIN PASO n\`.
 
-${modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 
 /** ¿La página carga sus scripts como módulos? Entonces necesita servirse por http */
 const usaModulos = (dirFinal) => /type="module"/.test(readFileSync(join(dirFinal, 'index.html'), 'utf8'));
-/** ¿Hay que servirla por http? Con módulos, o con un Service Worker (sw.js), que tampoco funciona con file:// */
-const necesitaServidor = (dirFinal) => (usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : null);
+/** ¿El app.js crea un Web Worker? Entonces lee sus fotos con fetch, y eso tampoco funciona con file:// */
+const usaWorker = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /new Worker\(/.test(readFileSync(join(dirFinal, 'app.js'), 'utf8'));
+/** ¿Hay que servirla por http? Con módulos, con un Service Worker (sw.js) o con un Web Worker: ninguno funciona con file:// */
+const necesitaServidor = (dirFinal) => (usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : null);
 
 async function inicial(carpeta) {
   const base = join(PROYECTOS, carpeta);
