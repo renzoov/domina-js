@@ -1,0 +1,383 @@
+---
+slug: dividir-la-cuenta
+carpeta: 12-dividir-la-cuenta
+horas: 5
+intro: 'Los gastos de un grupo en una <b>boleta</b> que se imprime con cada gasto. La app calcula cuánto puso cada uno y <b>quién le paga a quién con la menor cantidad de transferencias</b>. Toda la cuenta viaja comprimida en <b>un solo enlace</b>. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 11 pasos.'
+lecciones: [fundamentos/numeros, colecciones/metodos-de-array, biblioteca-estandar/intl, navegador/formularios, navegador/guardar-datos, objetos/json, colecciones/datos-binarios, navegador/navegacion, navegador/seguridad]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### La plata, en céntimos
+
+En JavaScript, `0.1 + 0.2` da `0.30000000000000004` ([Números](/fundamentos/numeros)). Los números con decimales se guardan en binario, y la mayoría de los decimales no tienen una representación exacta. Para mostrar un precio no importa; para una cuenta que tiene que dar **exactamente** cero, sí.
+
+La solución es guardar la plata en **céntimos**, como números enteros: S/ 18.60 son `1860`. Los enteros se suman sin error. Solo al mostrarla se divide entre 100.
+
+Y al dividir también: 10 soles entre 3 no son 3.333… cada uno. Son 3.34, 3.33 y 3.33: los céntimos que sobran van uno por uno a los primeros.
+
+### Menos transferencias
+
+Si cada uno le devolviera a cada uno lo de cada gasto, cinco amigos se harían hasta 10 transferencias. Pero lo único que importa es el **saldo** de cada uno: lo que pagó menos lo que le toca. Con los saldos, el que más debe le paga al que más le deben, todo lo que puede; uno de los dos queda en cero y sale de la cuenta. Con `n` personas, nunca hacen falta más de `n − 1` transferencias.
+
+```text
+Ana +479.60   Beto +105.60   Carla −204.40   Diego −230.40   Elena −150.40
+
+Diego → Ana    230.40     (Diego queda en cero)
+Carla → Ana    204.40     (Carla, en cero)
+Elena → Ana     44.80     (Ana, en cero)
+Elena → Beto   105.60     (todos en cero)
+```
+
+### La cuenta, en el enlace
+
+No hay servidor: la cuenta entera viaja **en la dirección**, después del `#`. Se pasa a JSON, se **comprime** con `CompressionStream` y los bytes se escriben en *base64url*, con letras, números, `-` y `_`, que van tal cual en una URL. Lo que va después del `#` nunca se manda al servidor: la cuenta solo la ve quien tiene el enlace.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** Vas a ver la boleta vacía, el formulario sin personas y la columna de los cupones.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae:
+
+- a la izquierda, la **boleta**: el nombre de la cuenta (un `<input>`), la lista de gastos, el total, los saldos y el código de barras;
+- al centro, las **personas** (con su formulario para agregar), el formulario del **gasto** y la lista de **fotos**;
+- a la derecha, los **cupones**, el botón para copiar el enlace (y un `<input>` con el enlace) y «Empezar otra cuenta»;
+- una **plantilla** `<template>` para la foto de cada gasto, y las fotos en `fotos/`: una por categoría y las de los gastos del ejemplo.
+
+<Nota tipo="consejo">
+La cuenta se guarda en localStorage desde el paso 9. Si quieres volver al ejemplo, en la pestaña Application: **Storage › Clear site data**.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+Los datos fijos:
+
+- `CATEGORIAS`: las cinco, con su nombre. Cada una tiene su foto, `fotos/categoria-comida.jpg`…
+- `FOTOS`: las fotos propias que puede tener un gasto del ejemplo. Es una lista cerrada, y en el paso 9 vas a ver por qué.
+- `EJEMPLO`: el viaje a Huacachina. Cada gasto es un array corto, `[concepto, céntimos, quién pagó, categoría, foto]`, y quién pagó va como **posición** en la lista de personas: `0` es Ana.
+
+Los formatos de Intl ([Intl](/biblioteca-estandar/intl)):
+
+- `dinero(centimos)`: `S/ 1,502.00`, con `style: 'currency'`. `montoBoleta(centimos)`: `1,502.00`, sin el símbolo, como en una boleta. `conSigno`: `+479.60` o `−204.40`.
+- `Intl.ListFormat` arma listas como se dicen: `['Ana', 'Beto', 'Carla']` → `'Ana, Beto y Carla'`.
+- `Intl.PluralRules` dice si un número va con la palabra en singular o en plural. `cuantos(1, 'gasto', 'gastos')` da `'1 gasto'`; con 7, `'7 gastos'`.
+
+Después, los elementos, `crear`, `anunciar` (para los lectores de pantalla) y `avisar`, un aviso abajo que se va solo.
+
+<Comprueba>
+
+```js
+dinero(150200)                                // "S/ 1,502.00"
+conSigno(-20440)                              // "−204.40"
+formatoLista.format(["Ana", "Beto", "Carla"]) // "Ana, Beto y Carla"
+cuantos(1, "gasto", "gastos")                 // "1 gasto"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Los céntimos se dividen entre 100 **solo para mostrarlos**: `formatoDinero.format(centimos / 100)`.
+- El signo menos de `conSigno` es `−` (el signo matemático), no el guion `-`: se ve igual de ancho que el `+`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+Dos funciones para la plata:
+
+- **`aCentimos(texto)`**: lee lo que escribiste, con punto o con coma: `'18.6'`, `'18,60'` o `'18'`. Una expresión regular separa los soles de los decimales, y la cuenta es con enteros: `soles * 100 + decimales`. Los decimales se completan con `padEnd(2, '0')`, porque `'6'` son 60 céntimos, no 6. Así nunca pasa por un número con decimales. Si no se puede leer, o es cero, devuelve `null`.
+- **`repartir(centimos, n)`**: `n` partes iguales con `Math.floor`. Lo que sobra (el resto, `centimos % n`) son menos de `n` céntimos: van de a uno a los primeros. La suma siempre da exacto.
+
+<Comprueba>
+
+```js
+0.1 + 0.2              // 0.30000000000000004
+aCentimos("18,60")     // 1860
+aCentimos("1.234")     // null: más de dos decimales
+repartir(1000, 3)      // [334, 333, 333]
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `parseFloat('18.60') * 100` da `1860`, pero `parseFloat('4.35') * 100` da `434.99999999999994`. Por eso no se convierte así.
+- `Array.from({ length: n }, (_, i) => …)` arma las `n` partes de una vez.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+Los saldos, con `reduce` ([Métodos de array](/colecciones/metodos-de-array)). `calcular(cuenta)` recorre los gastos tres veces:
+
+- el **total**: `reduce` desde `0`, sumando cada gasto;
+- lo **pagado** por cada uno: `reduce` desde un array de ceros (uno por persona), sumándole a quien pagó;
+- lo que le **toca** a cada uno: cada gasto se reparte con `repartir` entre los de `gasto.entre`, y a cada uno se le suma su parte.
+
+El **saldo** es pagado menos lo que le toca. Como todo va en céntimos enteros, los saldos de todos suman exactamente cero.
+
+<Comprueba>
+
+```js
+const prueba = { personas: ["A", "B", "C"], gastos: [
+  { centimos: 1000, pago: 0, entre: [0, 1, 2] },
+  { centimos: 300, pago: 1, entre: [1, 2] },
+] };
+calcular(prueba).saldos   // [666, -183, -483]: suman 0
+```
+
+</Comprueba>
+
+<Pistas>
+
+- El valor inicial del `reduce` de lo pagado tiene que ser un array **nuevo** para cada cuenta: `cuenta.personas.map(() => 0)`.
+- Si el `reduce` devuelve el mismo array que recibe (`suma[i] += …; return suma;`), no se crea uno nuevo en cada vuelta.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+La cuenta y la boleta.
+
+**`expandir(corta)`** arma la cuenta desde la forma corta: cada gasto pasa a ser un objeto con un `id` (`crypto.randomUUID()`) y `entre`, la lista de quiénes lo comparten. Si el array corto no la trae, es entre todos. La cuenta también guarda `pagadas`, las transferencias ya hechas (paso 8). La desestructuración de los arrays deja leer cada gasto por sus nombres: `([concepto, centimos, pago, categoria, foto, entre]) => …`.
+
+**`pintarBoleta(nuevo)`**:
+
+- el nombre, las personas y los gastos (con `cuantos`) y la fecha de impresión (con `Intl.DateTimeFormat`);
+- una línea por gasto, con «pagó Ana, entre todos» o «entre Ana y Carla» (`entreQuienes`, con `ListFormat`);
+- el total y, si todos los gastos son entre todos, cuánto le toca a cada uno;
+- los saldos, con la clase `positivo` o `negativo` para el color.
+
+La línea del gasto recién agregado lleva la clase `nueva`: el CSS la «imprime» de a poco.
+
+**`actualizar()`** es lo que se llama después de cada cambio: por ahora solo pinta. Y el `<input>` del nombre cambia `cuenta.nombre` con cada letra. `pintarBoleta` no le reescribe el valor mientras estás escribiendo en él: si no, el cursor saltaría al final.
+
+<Comprueba>
+
+Recarga: la boleta tiene los 7 gastos, el total de S/ 1,502.00 y los saldos. En la consola:
+
+```js
+cuenta.gastos[0].centimos = 60000; actualizar();   // el total sube a 1,622.00
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `document.activeElement` es el elemento que tiene el foco.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+Las fotos de los gastos, con la `<template>` del HTML. `fotoDe(gasto)` da su foto o, si no tiene, la de su categoría. El más reciente va primero (`toReversed()`), y el CSS lo muestra más grande.
+
+Cada foto tiene dos botones, editar y borrar. Un solo listener en la lista: `closest('[data-accion]')` da el botón, y `closest('.foto')` la foto, con el `id` del gasto en su `data-id`. Borrar es filtrar ese gasto y actualizar. Editar lo hace el paso 7.
+
+<Comprueba>
+
+Borra el taxi: desaparece de las fotos y de la boleta, y los saldos cambian.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={6} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+Las personas.
+
+- **Agregar**: sin repetir nombres. `localeCompare` con `sensitivity: 'base'` compara sin distinguir mayúsculas ni tildes, así que «ána» es Ana. Y quien llega se suma a los gastos que eran entre todos: si no, «entre todos» dejaría de serlo.
+- **Quitar**: a cualquiera que no haya pagado un gasto (`esNecesaria`). Sale de los repartos, y los gastos se corren: como guardan a las personas por su **posición**, todos los índices mayores que el suyo bajan uno.
+
+La X de quien pagó algo queda deshabilitada, con un `title` que dice por qué.
+
+<Comprueba>
+
+Agrega a Fer: aparece en todos los repartos y cada parte baja. Quítala: todo vuelve como estaba. La X de Ana no se puede tocar.
+
+</Comprueba>
+
+<Pistas>
+
+- `splice(i, 1)` saca a la persona del array; después, `j > i ? j - 1 : j` corre cada índice.
+- Prueba quitar a alguien del medio: si te olvidas de correr los índices, los gastos de los que siguen quedan a nombre de otra persona.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+El formulario del gasto ([Formularios](/navegador/formularios)), que sirve para agregar y para editar.
+
+- **`armarCategorias()`**: un radio por categoría, con su foto chiquita. Va con `defaultChecked`, no `checked`: así `form.reset()` vuelve a dejar marcada la primera.
+- **`pintarOpciones()`**: el `<select>` de quién pagó y los chips de «entre quiénes». Las personas cambian, así que se vuelven a pintar, pero guardando lo que ya estaba elegido. Quien es nuevo llega marcado.
+- **`leerFormulario()`**: lee los campos y devuelve `{ datos }` o `{ error, campo }`. El monto pasa por `aCentimos`; sin concepto, sin monto o sin nadie marcado, hay error. El error se muestra arriba de los botones, y el foco va al campo que hay que corregir.
+- **Agregar**: un `id` nuevo, `foto: null` (la foto va por la categoría) y `actualizar({ nuevo: id })`, para que la boleta imprima esa línea.
+- **Editar**: `editarGasto(gasto)` llena el formulario, guarda el `id` en `editando` y cambia el título y el botón. Al guardar, `Object.assign` cambia el gasto. Si cambió la categoría, la foto propia se va.
+
+<Comprueba>
+
+Agrega «Helados», 25.50, pagó Carla, sin Elena: la boleta imprime la línea y los saldos cambian. Prueba con el monto «veinte»: aparece el error. Edita el hostal y cámbiale el monto.
+
+</Comprueba>
+
+<Pistas>
+
+- `[...chipsEntre.querySelectorAll(':checked')]` da los chips marcados.
+- `campos.categoria.value` da el valor del radio marcado: `form.elements` agrupa los radios del mismo `name`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+La menor cantidad de transferencias.
+
+**`transferencias(saldos)`** separa a los que deben (saldo negativo) de aquellos a quienes les deben (positivo), y ordena cada lista de mayor a menor. Después, dos índices, `d` y `a`: el deudor `d` le paga al acreedor `a` lo menos entre lo que debe uno y lo que le falta recibir al otro. El que queda en cero avanza al siguiente. Termina cuando una lista se acaba, y en ese momento se acaban las dos.
+
+Para comparar, `sinSimplificar()` cuenta cuántos pares de personas tendrían que pasarse plata si cada uno le devolviera a cada uno lo de cada gasto. Usa un `Map` con una clave por par.
+
+Cada transferencia es un **cupón**: un botón con `aria-pressed`. Tocarlo lo marca como pagado (y otra vez, como pendiente). En `cuenta.pagadas` se guarda su clave: quién, a quién y cuánto. Si la cuenta cambia, la transferencia es otra, y su marca se olvida sola.
+
+<Comprueba>
+
+Los cupones son 4, «en vez de 10». Marca uno: queda tachado. Agrega un gasto: los cupones cambian y las marcas que ya no corresponden se van.
+
+</Comprueba>
+
+<Pistas>
+
+- Este algoritmo no siempre da el mínimo absoluto (encontrarlo es un problema muy difícil), pero nunca pasa de `n − 1` transferencias, y en la práctica casi siempre es el mínimo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+Guardar, en la **forma corta** ([Guardar datos](/navegador/guardar-datos)). `compactar(cuenta)` hace lo contrario de `expandir`: cada gasto vuelve a ser un array, sin `id`, y sin la lista de `entre` cuando es entre todos. La del ejemplo queda igual a `EJEMPLO`. Es más corta para localStorage y, sobre todo, para el enlace del paso 10.
+
+Pero lo que se lee de afuera **no es confiable**: localStorage puede tener una versión vieja, y el enlace del paso 10 lo puede armar cualquiera ([Seguridad](/navegador/seguridad)). `esCuentaValida` revisa todo antes de usarlo:
+
+- el nombre y las personas son textos cortos, sin nombres repetidos;
+- cada gasto tiene concepto, céntimos enteros y positivos, quién pagó (una posición que existe), una categoría de `CATEGORIAS` y una foto `null` o de `FOTOS`;
+- si trae `entre`, son posiciones que existen, sin repetir.
+
+La foto es la razón de la lista cerrada: el nombre se usa para armar `src`. Sin revisarlo, un enlace podría hacer que tu navegador cargue cualquier dirección.
+
+<Comprueba>
+
+Agrega un gasto y recarga: sigue ahí. En la consola:
+
+```js
+esCuentaValida({ nombre: "x", personas: ["A"], gastos: [["g", 100, 3, "comida", null]] })   // false: no hay persona 3
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `Object.hasOwn(CATEGORIAS, clave)` revisa que la categoría sea de verdad una de las cinco (y no, por ejemplo, `'toString'`).
+- `Number.isInteger(1.5)` es `false`: un monto con medio céntimo no pasa.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+Toda la cuenta en un enlace ([Datos binarios](/colecciones/datos-binarios)).
+
+- **`comprimir(texto)`**: el texto se vuelve un flujo de bytes (`new Blob([texto]).stream()`), pasa por `CompressionStream('deflate-raw')`, y `new Response(flujo).arrayBuffer()` junta lo que sale.
+- **`aBase64url(bytes)`**: `btoa` escribe bytes en base64, pero sus `+`, `/` e `=` molestan en una URL. Se cambian por `-` y `_`, y el `=` del final se quita.
+- **`descomprimir`** y **`deBase64url`** hacen lo mismo al revés, con `DecompressionStream` y `atob`.
+
+`actualizarEnlace()` arma la dirección: la de la página, sin el `#` que tenga, y `#c=` con la cuenta comprimida. Y dice cuánto se achicó. Ojo: base64 usa 4 letras por cada 3 bytes, así que la compresión gana algo menos de lo que parece. Ahora `actualizar()` también actualiza el enlace.
+
+**`copiarEnlace()`** lo copia con `navigator.clipboard.writeText`. Si el navegador no lo permite, selecciona el texto del `<input>` para copiarlo a mano.
+
+<Comprueba>
+
+Copia el enlace, abre una pestaña nueva y pégalo: todavía no pasa nada, eso es el paso 11. En la consola:
+
+```js
+await descomprimir(enlace.value.split("#c=")[1])   // el JSON de la cuenta
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `comprimir` y `descomprimir` son `async`: los flujos entregan los bytes de a poco.
+- Los navegadores nuevos ya tienen `bytes.toBase64({ alphabet: 'base64url', omitPadding: true })`. Con `btoa` funciona en todos.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={11} proyecto="12-dividir-la-cuenta" slug="dividir-la-cuenta">
+
+Abrir un enlace ([Navegación](/navegador/navegacion)). **`abrirEnlace()`** busca `#c=…` en `location.hash`:
+
+1. Si no hay, no hace nada.
+2. Si hay, limpia la dirección con `history.replaceState`: la cuenta va a quedar guardada, y si la editas, el enlace viejo ya no sería cierto.
+3. Descomprime, lee el JSON y lo revisa con `esCuentaValida`. Si algo falla (un enlace cortado al copiarlo, o armado a mano), avisa y deja tu cuenta como estaba.
+4. Si sirve, reemplaza a la cuenta y actualiza: queda guardada y con su enlace nuevo.
+
+Se llama al abrir la página y con el evento `hashchange`, por si pegas otro enlace en la misma pestaña.
+
+**`nuevaCuenta()`** empieza de cero, después de confirmar con `confirm()`: la cuenta de ahora se borra de este navegador (si la compartiste, sigue en el enlace).
+
+<Comprueba>
+
+Copia el enlace, borra un gasto y pega el enlace en la barra de direcciones: vuelve la cuenta como estaba al copiarlo. Corta el enlace por la mitad y ábrelo: aparece el aviso de enlace roto.
+
+</Comprueba>
+
+<Pistas>
+
+- `location.hash.match(/^#c=([\w-]+)$/)?.[1]` da el código, o `undefined`.
+- `replaceState` cambia la dirección sin recargar y sin disparar `hashchange`.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- Por qué la plata se guarda en **céntimos enteros**, y a repartir sin perder ni uno.
+- `reduce` para totales y para armar arrays de sumas.
+- Un **algoritmo voraz** para la menor cantidad de transferencias.
+- `Intl.NumberFormat`, `ListFormat`, `PluralRules` y `DateTimeFormat`.
+- Un formulario que agrega y edita, con validación y mensajes en el campo justo.
+- Una **forma corta** para guardar y compartir, y a **revisar** todo lo que viene de afuera.
+- **`CompressionStream`** y base64url, para que una cuenta entera quepa en un enlace.
+- El `#` de la URL, `history.replaceState` y el portapapeles.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Partes distintas.** Un peso por persona en cada gasto: «Ana comió el doble». `repartir` reparte en proporción.
+- **Varias monedas.** Con las tasas del proyecto 10, cada gasto en su moneda y los saldos en soles.
+- **Un QR.** El enlace como código QR, para mostrarlo en la mesa.

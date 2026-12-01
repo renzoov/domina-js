@@ -77,7 +77,7 @@ export const proyectos: Proyecto[] = [
   { numero: 11, slug: 'puzzle-deslizante', titulo: 'Puzzle deslizante con tu foto', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'El rompecabezas de 15 piezas, con tu imagen y un desorden que siempre tiene solución.',
     temas: ['Matrices', 'Canvas', 'Pointer Events'] },
-  { numero: 12, slug: 'dividir-la-cuenta', titulo: 'Dividir la cuenta', nivel: 'intermedio', tamano: 'chico',
+  { numero: 12, slug: 'dividir-la-cuenta', titulo: 'Dividir la cuenta', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'Quién le debe a quién, con la menor cantidad de transferencias y en un solo enlace.',
     temas: ['reduce', 'Intl', 'Compresión'] },
   { numero: 13, slug: 'reserva-de-asientos', titulo: 'Reserva de asientos', nivel: 'intermedio', tamano: 'chico',
