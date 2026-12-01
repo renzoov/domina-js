@@ -1,0 +1,332 @@
+---
+slug: reserva-de-asientos
+carpeta: 13-reserva-de-asientos
+horas: 5
+intro: 'El plano de la platea de un teatro, en SVG. Cada butaca que eliges se imprime como un <b>boleto de papel</b>, y te la guardamos 5 minutos. Lo importante pasa entre pestañas: <b>si dos pestañas piden la misma butaca, solo una se la lleva</b>, gracias a Web Locks, y las demás se enteran al instante con BroadcastChannel. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 11 pasos.'
+lecciones: [navegador/canvas-y-svg, navegador/accesibilidad, navegador/eventos, navegador/web-workers, navegador/guardar-datos, biblioteca-estandar/intl, biblioteca-estandar/timers-y-consola]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Dos pestañas, una butaca
+
+Abre la página en dos pestañas y elige la F7 en las dos al mismo tiempo. Si cada pestaña revisa «¿está libre?» y después la marca como suya, las dos ven que está libre y las dos se la quedan. Es una **carrera**: entre revisar y marcar, la otra se metió.
+
+La solución es un **candado**. `navigator.locks.request(nombre, callback)` le da el candado de ese nombre a **una sola pestaña** del sitio a la vez. Con `ifAvailable: true`, si ya lo tiene otra, no espera: el callback recibe `null`.
+
+```js
+navigator.locks.request("butaca:F7", { ifAvailable: true }, (candado) => {
+  if (!candado) return;              // la tiene otra pestaña
+  return new Promise((soltar) => …); // es tuya mientras esta promesa no termine
+});
+```
+
+Revisar y tomar pasan de una vez, así que nadie se mete en medio. Y si cierras la pestaña, el navegador suelta sus candados solo: ninguna butaca queda tomada por una pestaña que ya no existe.
+
+### Las pestañas se avisan
+
+Con el candado, la F7 es de una sola pestaña. Pero la otra tiene que **enterarse** para pintarla «en otra pestaña». Para eso está **BroadcastChannel**: todas las pestañas que abren un canal con el mismo nombre reciben lo que cualquiera de ellas manda.
+
+```js
+const canal = new BroadcastChannel("teatro-del-malecon");
+canal.postMessage({ tipo: "cambio" });          // a todas las demás
+canal.addEventListener("message", refrescar);   // lo que mandan las otras
+```
+
+Y para saber **qué** butacas tienen las otras, `navigator.locks.query()` lista todos los candados tomados en el sitio.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** Vas a ver el título, la foto, la cartulina de la sala sin butacas y la columna de los boletos.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae:
+
+- arriba, el título, la función, el **contador** de butacas libres y la foto;
+- la **sala**: el escenario, un `<svg id="plano">` vacío, la leyenda y los precios;
+- a la derecha, la **pila** de boletos (vacía), el total, «Reservar» y los dos botones para probar la carrera;
+- una **plantilla** `<template>` para el boleto.
+
+El CSS pinta cada butaca según su atributo `data-estado`: `libre`, `mia`, `otra` o `vendida`.
+
+<Nota tipo="consejo">
+Desde el paso 6 vas a necesitar **dos pestañas** con la página. Ábrela con doble clic otra vez, o con el botón «Abrir otra pestaña» del paso 11. Las ventas se guardan en localStorage desde el paso 10: para empezar de cero, **Storage › Clear site data**.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+Los datos de la sala:
+
+- `FILAS` (de A a J), `POR_FILA` (16) y `ZONAS`: las filas A a D cuestan S/ 120, E a G S/ 90 y H a J S/ 60. `zonaDe(fila)` da la zona de una fila.
+- Cada butaca se llama por su fila y su número: `'F7'`. `partes(id)` la separa y `esButaca(id)` revisa que el nombre exista (lo usa el paso 10).
+- `VENDIDAS_INICIALES`: las 73 butacas que ya estaban vendidas.
+
+Los formatos de siempre (soles, plurales, listas y `reloj`, que da `'4:32'`) y dos funciones para crear elementos:
+
+- `crear`: un elemento HTML, como en los proyectos anteriores.
+- **`crearSvg`**: un elemento SVG. Los elementos SVG viven en otro **espacio de nombres**: hay que crearlos con `document.createElementNS('http://www.w3.org/2000/svg', etiqueta)`, y sus atributos van con `setAttribute` ([Canvas y SVG](/navegador/canvas-y-svg)).
+
+<Comprueba>
+
+```js
+partes("F12")                        // { fila: "F", num: 12 }
+esButaca("K1")                       // false: no hay fila K
+crearSvg("circle", { r: 3 }).namespaceURI   // "http://www.w3.org/2000/svg"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `document.createElement('circle')` crea un elemento HTML que se llama `circle`: no se ve.
+- La expresión de `esButaca` acepta del 1 al 16: `(?:[1-9]|1[0-6])`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+El plano.
+
+**`posicion(i, num)`** calcula dónde va cada butaca. La `x` avanza de a una butaca, y después de la 8 salta el pasillo (una butaca y media). La `y` baja de a una fila y además se **curva**: cada butaca baja un poquito según qué tan lejos está del centro, al cuadrado. Por eso las filas se ven como en un teatro.
+
+**`dibujarSala()`** arma el `<svg>`:
+
+- el `viewBox`, para que el plano se adapte al ancho de la cartulina;
+- la letra de cada fila, a los dos lados;
+- cada butaca: un `<g class="butaca">` con dos círculos, el de la butaca y uno más grande para el anillo del foco. Lleva `data-id`, `role="checkbox"` y un `aria-label` que se lee como «Fila F, butaca 7, S/ 90.00» ([Accesibilidad](/navegador/accesibilidad)).
+
+Solo la A1 lleva `tabindex="0"`; las demás, `-1`. El paso 4 explica por qué. Cada `<g>` se guarda en el `Map` `butacas`.
+
+<Comprueba>
+
+Recarga: aparecen las 160 butacas, todas vacías. En la consola, `butacas.size` da `160`.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={3} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+El estado:
+
+- `vendidas`: un `Set` con las vendidas;
+- `mias`: un `Map` de las que elegiste, con hasta cuándo te las guardamos;
+- `otras`: un `Set` con las que tienen las otras pestañas;
+- `reservadas`: las de tu última reserva, para mostrar sus boletos sellados.
+
+`estadoDe(id)` las revisa en orden: vendida, tuya, de otra pestaña o libre.
+
+`pintarPlano()` le pone a cada butaca su `data-estado` (y el CSS hace el resto), `aria-checked` si es tuya y `aria-disabled` si no se puede elegir. También escribe el contador: «Quedan 87 butacas libres».
+
+<Comprueba>
+
+```js
+estado.mias.set("F7", {}); estado.otras.add("F9"); pintarPlano();
+// la F7 se pinta roja y la F9 con borde punteado
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={4} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+Elegir.
+
+**`alternar(id)`**: si está vendida o en otra pestaña, avisa por qué no se puede. Si es tuya, la suelta. Si no, la agrega a `mias`, con 5 minutos de plazo (máximo 6 butacas). Es `async` porque en el paso 6 va a esperar un candado.
+
+Con el **mouse**, un solo listener en el `<svg>`: `closest('.butaca')` da la butaca tocada.
+
+Con el **teclado** ([Eventos](/navegador/eventos)), 160 butacas serían 160 Tabs. Por eso se usa un **roving tabindex**: solo una butaca tiene `tabindex="0"`, y el Tab entra al plano una vez. Ya adentro, las flechas mueven el foco: `moverFoco` le quita el `0` a la butaca de antes, se lo pone a la nueva y la enfoca. Enter o la barra espaciadora la eligen.
+
+<Comprueba>
+
+Toca la F7: se pone roja. Tócala otra vez: se suelta. Prueba con el teclado: Tab hasta el plano, flechas y Enter.
+
+</Comprueba>
+
+<Pistas>
+
+- `Math.min(Math.max(i, 0), FILAS.length - 1)` no deja que el foco se salga del plano.
+- `preventDefault()` en las flechas y la barra: si no, también mueven la página.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+Los boletos, con la plantilla `<template>`.
+
+`crearBoleto(id)` clona la plantilla y le pone la función, la fila, el número y el precio. `pintarBoletos()` muestra uno por butaca tuya, **en orden de sala**: `enOrden` ordena por fila y después por número (como número: si no, la F12 iría antes que la F7).
+
+Un boleto que ya está **no se vuelve a crear**: se guarda en el `Map` `boletos`. Si se creara de nuevo con cada cambio, la animación de «imprimir» se repetiría en todos. Los que ya no van se quitan, y `append` pone los que siguen en orden: si un elemento ya está en la página, `append` lo **mueve**.
+
+También el total (con `reduce`) y el texto del botón: «Reservar 2 boletos · S/ 180.00».
+
+<Comprueba>
+
+Elige la F8 y después la F7: los boletos salen en orden, F7 primero, y el total es S/ 180.00.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={6} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+Apartar con **Web Locks** ([Web Workers](/navegador/web-workers), donde está la API de candados).
+
+**`apartar(id)`** pide el candado `'butaca:F7'` con `ifAvailable: true`:
+
+- si el callback recibe `null`, la tiene otra pestaña: `false`;
+- si lo recibe, devuelve una promesa **que no termina**: el candado sigue siendo tuyo mientras no la cumplas. Su función para cumplirla se guarda en `candados`, y `apartar` responde `true`.
+
+**`soltar(id)`** cumple esa promesa, y el candado se suelta. `request` devuelve otra promesa, `liberado`, que se cumple cuando el candado ya está libre: `soltar` la espera. Así, si sueltas una butaca y la vuelves a tocar enseguida, el candado viejo ya no está.
+
+En `alternar`, elegir ahora pasa por `apartar`. Si no se puede, **`perdida(id)`**: la butaca va a `otras`, y un boleto se imprime roto («Lo apartó otra pestaña») y se va a los 4 segundos.
+
+<Comprueba>
+
+Abre la página en **dos pestañas**. Elige la F7 en una y después en la otra: en la segunda, el boleto sale roto. Todavía no se ve en el plano de la segunda; eso lo hace el paso 7.
+
+</Comprueba>
+
+<Pistas>
+
+- El candado es por **nombre**: cualquier texto sirve, y todas las pestañas del mismo sitio comparten los nombres.
+- El `listo(true)` va adentro de la promesa, después de guardar la función: si no, `soltar` podría correr antes de que exista.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+¿Qué butacas tienen las otras pestañas? **`navigator.locks.query()`** devuelve los candados del sitio: en `held`, los que están tomados, cada uno con su `name`.
+
+**`refrescar()`** se queda con los que empiezan con `'butaca:'`, les saca ese prefijo y quita los tuyos (los que están en `mias`). Lo que queda son las butacas de **otras** pestañas. Después, `actualizar()`.
+
+Se llama al abrir la página. En el paso 8 se va a llamar cada vez que otra pestaña avise.
+
+<Comprueba>
+
+Elige la G2 en una pestaña y recarga la otra: la G2 aparece con borde punteado, «en otra pestaña».
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={8} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+Las pestañas se avisan con **BroadcastChannel**.
+
+- `canal = new BroadcastChannel('teatro-del-malecon')`: todas las pestañas abren el mismo canal.
+- **`avisarOtras()`** manda `{ tipo: 'cambio' }`. Se llama después de cada cambio **propio**: en `alternar`, y después al vencer y al reservar. No en `actualizar`: si una pestaña avisara cada vez que se pinta, la otra se refrescaría, se pintaría, avisaría… y así para siempre.
+- Al recibir un mensaje, la pestaña se refresca.
+- En `pagehide` (la pestaña se cierra o se va), avisa `'adios'`. Sus candados se sueltan un instante después, así que las otras esperan 300 ms antes de refrescarse.
+
+<Comprueba>
+
+Con dos pestañas lado a lado, elige butacas en una: en la otra aparecen al instante. Cierra la primera: en la otra vuelven a estar libres.
+
+</Comprueba>
+
+<Pistas>
+
+- Un mensaje de `postMessage` les llega a las **otras** pestañas, no a la que lo manda.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+Una butaca elegida no puede quedar apartada para siempre: tienes 5 minutos ([Timers](/biblioteca-estandar/timers-y-consola)).
+
+- **`pintarTiempos()`**: en el talón de cada boleto, la cuenta regresiva hasta `hasta`, con `reloj`. En el último minuto, el boleto lleva la clase `apurado` y la cuenta se pone roja.
+- **`vencer()`**, cada segundo: las butacas cuyo plazo ya pasó salen de `mias` y se sueltan, y avisa a las otras pestañas.
+
+Como en el proyecto 11, el reloj no cuenta de a un segundo: compara con `Date.now()`. Si la pestaña estuvo escondida, al volver la cuenta está bien.
+
+<Comprueba>
+
+En la consola, acorta el plazo de una butaca tuya:
+
+```js
+estado.mias.get("F7").hasta = Date.now() + 10_000;
+```
+
+A los 10 segundos se suelta sola.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={10} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+Reservar. Las vendidas se guardan en localStorage, que comparten todas las pestañas ([Guardar datos](/navegador/guardar-datos)).
+
+`leerVendidas()` lee y **revisa**: un array de nombres de butaca válidos (`esButaca`). Si no hay nada, o está roto, son las del principio. `refrescar` ahora también relee las vendidas.
+
+`reservar()`: leer las vendidas, sumar las tuyas y guardar es otra carrera. Si dos pestañas leen a la vez, las dos guardan su versión y una pisa a la otra. Por eso va dentro de **otro candado**, `'teatro:venta'`, esta vez **sin** `ifAvailable`: si otra pestaña está guardando, este espera su turno. Adentro, revisa que ninguna se haya vendido (no debería, porque estaban apartadas) y guarda.
+
+Después: suelta los candados, guarda las butacas en `reservadas` (sus boletos quedan con el sello «Reservado») y avisa a las otras pestañas.
+
+<Comprueba>
+
+Elige dos butacas y reserva: los boletos quedan sellados, y en la otra pestaña las butacas pasan a vendidas. Recarga: siguen vendidas.
+
+</Comprueba>
+
+<Pistas>
+
+- `navigator.locks.request` devuelve lo que devuelve el callback: `true` o `false`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={11} proyecto="13-reserva-de-asientos" slug="reserva-de-asientos">
+
+Probar la carrera:
+
+- **«Abrir otra pestaña»**: `window.open(location.href, '_blank')`, la misma página al lado.
+- **«Vaciar la sala»**: borra las ventas guardadas, también dentro del candado de venta, después de confirmar.
+
+Y un **respaldo**: algunos navegadores no comparten el BroadcastChannel cuando la página se abre como archivo (con `file://`). El evento **`storage`** sí llega: avisa a las otras pestañas cada vez que una cambia localStorage. Por eso `avisarOtras` también escribe un «pulso» en localStorage, y el evento `storage` refresca.
+
+<Comprueba>
+
+Abre otra pestaña con el botón y prueba todo: elige en una, mira la otra, reserva, cierra, vacía la sala.
+
+</Comprueba>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A dibujar un plano en **SVG** desde JavaScript, con `createElementNS`.
+- Un **roving tabindex** y roles ARIA para usar el plano con el teclado.
+- Qué es una **carrera** entre pestañas, y cómo la resuelve un candado de **Web Locks**.
+- `ifAvailable` para no esperar, y un candado que espera su turno para escribir.
+- `navigator.locks.query()` para ver los candados de todo el sitio.
+- **BroadcastChannel** para que las pestañas se avisen, y el evento `storage` como respaldo.
+- Un plazo que vence, con `setInterval` y `Date.now()`.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Butacas juntas.** Arrastrar sobre una fila para elegir varias de una vez, y avisar si quedan huecos sueltos.
+- **Palcos.** Otro plano, con su precio, y un selector entre platea y palcos.
+- **Con un servidor.** Las mismas reglas entre personas distintas: un candado por butaca en la base de datos y los avisos por WebSocket.

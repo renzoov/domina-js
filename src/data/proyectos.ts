@@ -80,7 +80,7 @@ export const proyectos: Proyecto[] = [
   { numero: 12, slug: 'dividir-la-cuenta', titulo: 'Dividir la cuenta', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'Quién le debe a quién, con la menor cantidad de transferencias y en un solo enlace.',
     temas: ['reduce', 'Intl', 'Compresión'] },
-  { numero: 13, slug: 'reserva-de-asientos', titulo: 'Reserva de asientos', nivel: 'intermedio', tamano: 'chico',
+  { numero: 13, slug: 'reserva-de-asientos', titulo: 'Reserva de asientos', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'Si dos pestañas piden la misma butaca, solo una se la lleva.',
     temas: ['SVG', 'Web Locks', 'BroadcastChannel'] },
   { numero: 14, slug: 'tarjetas-de-idiomas', titulo: 'Tarjetas de idiomas con voz', nivel: 'intermedio', tamano: 'chico',
