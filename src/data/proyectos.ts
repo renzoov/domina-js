@@ -70,7 +70,7 @@ export const proyectos: Proyecto[] = [
   { numero: 9, slug: 'calendario', titulo: 'Calendario con eventos', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'Anota eventos, muévelos de día y expórtalos a tu calendario.',
     temas: ['Temporal', '<dialog>', 'IndexedDB'] },
-  { numero: 10, slug: 'control-de-gastos', titulo: 'Control de gastos con reactividad propia', nivel: 'intermedio', tamano: 'destacado-der',
+  { numero: 10, slug: 'control-de-gastos', titulo: 'Control de gastos con reactividad propia', nivel: 'intermedio', tamano: 'destacado-der', publicado: true,
     resumen: 'Gastos en varias monedas, con gráfico y filtros, sobre un sistema reactivo hecho con Proxy.',
     puntos: ["Tasas de cambio reales, guardadas en caché", "Filtros que se combinan y un gráfico que se redibuja solo", "Deshacer cualquier cambio", "Importar y exportar CSV"],
     temas: ['Proxy', 'Microtareas', 'SVG'] },

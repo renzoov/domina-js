@@ -1,0 +1,481 @@
+---
+slug: control-de-gastos
+carpeta: 10-control-de-gastos
+horas: 8
+intro: 'Los gastos de un viaje en soles, pesos y euros, convertidos con las tasas del día. Dos vistas de los mismos datos: un <b>billete de seguridad</b>, con cada gasto como un sello, y un <b>plano de metro</b>, donde cada categoría es una línea. Lo importante está por dentro: el estado es <b>reactivo</b>, como en Vue. Lo envuelves en un Proxy que anota qué lee cada función de dibujo y la vuelve a correr cuando eso cambia. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 13 pasos.'
+lecciones: [metaprogramacion/proxy-y-reflect, colecciones/weakmap-y-weakset, asincronia/microtareas, metaprogramacion/descriptores, navegador/guardar-datos, navegador/fetch, biblioteca-estandar/intl, colecciones/agrupar, navegador/canvas-y-svg, colecciones/cambiar-sin-mutar, funciones/estilo-funcional, objetos/copias, objetos/inmutabilidad, navegador/dialogos-y-popovers, navegador/archivos]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+Hasta ahora, cada vez que algo cambiaba, tú llamabas a la función que lo dibuja: guardas un gasto, llamas a `pintarResumen()`, `pintarLista()`, `pintarFiltros()`… y si te olvidas de una, la pantalla miente. En este proyecto eso lo hace el estado solo.
+
+### Un estado que avisa
+
+La idea es la de Vue, Solid o las *signals*. Las funciones que dibujan son **efectos**: leen el estado y pintan. El estado está envuelto en un Proxy ([Proxy y Reflect](/metaprogramacion/proxy-y-reflect)), que ve cada lectura y cada escritura:
+
+- **Al leer**, si hay un efecto corriendo, el Proxy anota: «este efecto leyó `filtros.monedas`».
+- **Al escribir**, busca quién leyó esa clave y le avisa que tiene que volver a correr.
+
+```js
+const estado = reactivo({ filtros: { monedas: [] }, gastos: [...] });
+
+efecto(() => {
+  // leer estado.filtros.monedas lo deja anotado
+  lista.textContent = estado.gastos.filter(porMonedas(estado.filtros.monedas)).length;
+});
+
+estado.filtros.monedas = ["EUR"];   // el efecto vuelve a correr solo
+```
+
+Nadie llama a nada: cambias un dato y lo que depende de él se actualiza.
+
+### Diez cambios, un solo redibujo
+
+Si cada escritura volviera a correr los efectos al instante, editar un gasto (concepto, fecha, moneda, monto y categoría) dibujaría la pantalla cinco veces. En lugar de eso, los efectos avisados esperan en una lista, y `queueMicrotask` ([Microtareas](/asincronia/microtareas)) los corre **cuando termina el código de ahora**. Los cinco cambios pasan, y después cada efecto corre una sola vez.
+
+```js
+Object.assign(gasto, cambios);   // cinco escrituras...
+// ...y una sola microtarea, que corre cada efecto una vez
+```
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** Vas a ver la barra de arriba, el billete vacío y los filtros sin chips. Las tasas de cambio llegan de internet desde el paso 5; sin conexión, la app usa unas tasas fijas.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`.** Empieza con `'use strict'` (el paso 10 explica por qué) y tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae:
+
+- la **barra de arriba**: el cambio entre Billete y Metro, Deshacer, los dos botones de CSV y «Agregar gasto»;
+- la **vista Billete**: el anillo (un `<svg>` vacío), el total, las categorías, la franja de tasas, los filtros y la lista de sellos;
+- la **vista Metro** (escondida): el plano (otro `<svg>`), la leyenda, el aviso y el panel de la derecha;
+- el **`<dialog>`** del formulario y dos **plantillas** `<template>`: un sello y una fila de la lista;
+- las **fotos** de los 16 gastos de ejemplo y de las tres ciudades, en `fotos/`.
+
+<Nota tipo="consejo">
+Los gastos se guardan en localStorage. Si quieres volver a los ejemplos, en la pestaña Application: **Storage › Clear site data**.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+Los datos fijos del viaje:
+
+- `CATEGORIAS`: cada una con su nombre y su **tope** en soles. Los cinco topes suman `PRESUPUESTO`, 2200.
+- `MONEDAS`: `'PEN'`, `'MXN'`, `'EUR'` y `'USD'`. `TASAS_FIJAS`: cuántos soles vale cada una, para cuando no hay internet.
+- `TRAMOS`: las tres ciudades, con sus fechas y su foto.
+- `EJEMPLOS`: los 16 gastos, cada uno como un array corto `[fecha, concepto, categoría, moneda, monto, foto]`.
+
+Los formatos de Intl ([Intl](/biblioteca-estandar/intl)): `dinero(monto, moneda)` usa un `Intl.NumberFormat` por moneda (guardados en un `Map`, para no crearlos cada vez), con `currencyDisplay: 'narrowSymbol'` para que el euro sea `€` y no `EUR`. Dos formatos de porcentaje y `diaYMes(iso)`, que da `'10 mar'`.
+
+Después, los elementos, `crear` (la de los proyectos anteriores), `plural` y `anunciar`.
+
+<Comprueba>
+
+```js
+dinero(1920.66)        // "S/ 1,920.66"
+dinero(312, "EUR")     // "€ 312.00"
+diaYMes("2026-03-10")  // "10 mar"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'EUR' })` escribe `EUR 312.00`: con `currencyDisplay: 'narrowSymbol'` sale el símbolo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+`reactivo(objeto)` devuelve un Proxy del objeto ([Proxy y Reflect](/metaprogramacion/proxy-y-reflect)). Cada trampa hace lo normal con `Reflect` (que tiene un método para cada operación) y, en el paso 3, va a avisar:
+
+- **`get`**: devuelve el valor con `Reflect.get`. Si el valor es otro objeto, lo devuelve **también envuelto**: así `estado.filtros.monedas` es reactivo sin envolver todo de entrada.
+- **`set`**: guarda con `Reflect.set`, pero nunca un Proxy: `sinProxies` guarda el objeto de verdad. Si no, `structuredClone` (paso 10) no podría copiarlo.
+- **`deleteProperty`** y **`ownKeys`** (la que se usa al recorrer las claves): por ahora, solo lo normal.
+
+Tres detalles:
+
+- `CRUDO` es un `Symbol`: leer `proxy[CRUDO]` devuelve el objeto de verdad. `crudo(valor)` lo usa.
+- `proxies` es un `WeakMap` ([WeakMap](/colecciones/weakmap-y-weakset)) de objeto a su Proxy: así un objeto tiene **un solo** Proxy y `estado.filtros === estado.filtros`. Si nadie más usa el objeto, el `WeakMap` no lo retiene.
+- Un objeto **congelado** se devuelve tal cual. Un Proxy no puede devolver otra cosa en lugar de una propiedad que no se puede cambiar: lanzaría un error.
+
+<Comprueba>
+
+```js
+const original = { a: 1, b: { c: 2 } };
+const p = reactivo(original);
+p.b.c = 3;
+original.b.c         // 3: el Proxy escribe en el objeto de verdad
+p.b === p.b          // true: siempre el mismo Proxy
+crudo(p) === original // true
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `Reflect.get(objetivo, clave, receptor)` con el receptor: si la propiedad es un getter, su `this` es el Proxy, y lo que lea adentro también queda anotado (lo usa el paso 4).
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+Los efectos ([Microtareas](/asincronia/microtareas)). Hacen falta tres piezas:
+
+- `efecto(fn)` corre `fn` **marcándola como la actual** (`efectoActual`) y la devuelve. Mientras corre, el Proxy sabe a quién anotar.
+- `rastrear(objetivo, clave)`: si hay un efecto actual, lo anota en `dependencias`, un `WeakMap` de objeto a un `Map` de clave a un `Set` de efectos.
+- `avisar(objetivo, clave, cambiaLaForma)`: busca los efectos que leyeron esa clave y los agrega a `pendientes`. Si agregar o borrar una clave cambia la forma del objeto, avisa también a quien la recorrió entera (la clave especial `ITERAR`). Si no hay una microtarea esperando, programa una con `queueMicrotask(correrPendientes)`.
+
+Y en `reactivo`: `get` y `ownKeys` llaman a `rastrear`, y `set` y `deleteProperty` a `avisar`, solo si el valor cambió de verdad.
+
+Una trampa de los arrays: `push(x)` escribe en una posición nueva (`gastos[16]`), y el array actualiza su `length` **solo**, sin pasar por `set`. Cuando llega el `set` de `length`, el valor ya es el nuevo y parece que no cambió. Por eso, cuando un array recibe una clave nueva, `avisar` despierta también a quien leyó su `length`.
+
+<Comprueba>
+
+```js
+const p = reactivo({ n: 1 });
+efecto(() => console.log("n vale", p.n));   // n vale 1
+p.n = 2; p.n = 3; p.n = 4;                  // nada todavía…
+// …y enseguida una sola línea: n vale 4
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `correrPendientes` copia la lista y la vacía **antes** de correr los efectos: si un efecto cambia algo, sus avisos van a una tanda nueva.
+- Guarda el efecto anterior y vuelve a ponerlo en un `finally`: así, si un efecto lanza un error, no queda marcado como actual para siempre.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+El estado. Cada gasto guarda su monto **en su moneda**: lo que vale en soles depende de la tasa, que cambia. Por eso no se guarda: es un **getter** que se calcula cada vez que se lee ([Descriptores](/metaprogramacion/descriptores)).
+
+`prepararGasto(gasto)` se lo agrega con `Object.defineProperty`:
+
+- `get()` devuelve `this.monto * estado.tasas[this.moneda]`;
+- `enumerable: false`: así **no aparece** en `JSON.stringify`, ni en `Object.keys`, ni en `structuredClone`. No se guarda, no se exporta y no se copia: siempre se calcula.
+
+`leerGastos()` lee los gastos de localStorage ([Guardar datos](/navegador/guardar-datos)) o, si no hay, arma los ejemplos con `crypto.randomUUID()`. El `estado` es `reactivo({...})` con los gastos, las tasas, los filtros, el orden, la vista y el historial.
+
+`guardarGastos()` es el primer efecto: escribe `JSON.stringify(estado.gastos)` en localStorage. Como `JSON.stringify` **lee todo**, todo queda anotado: cualquier cambio en cualquier gasto lo vuelve a correr. Al final del archivo, en el arranque, `efecto(guardarGastos)`.
+
+<Comprueba>
+
+```js
+estado.gastos[14].enSoles                  // 1263.6 (312 euros a 4.05)
+Object.keys(estado.gastos[14])             // sin enSoles
+localStorage.getItem("gastos-del-viaje")   // los 16 gastos, sin enSoles
+```
+
+</Comprueba>
+
+<Pistas>
+
+- El getter usa `estado` aunque `prepararGasto` está escrita antes: no pasa nada, porque recién se lee cuando alguien pide `enSoles`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+Las tasas de cambio ([fetch](/navegador/fetch)). `open.er-api.com/v6/latest/PEN` da las tasas del día, gratis, sin clave y con CORS.
+
+`cargarTasas()`:
+
+1. Si hay tasas guardadas, las usa de entrada. Si tienen menos de 12 horas, termina: la **caché** todavía sirve.
+2. Si no, las pide con `fetch`, con un límite de 8 segundos (`AbortSignal.timeout(8000)`).
+3. La API dice cuántos dólares vale **un sol**; la app necesita al revés, cuántos soles vale un dólar: `1 / rates.USD`. `Object.fromEntries` arma el objeto de tasas.
+4. Las guarda con la hora en localStorage y las pone en el estado.
+5. Si algo falla (sin internet, la API caída), quedan las guardadas o las fijas.
+
+`pintarTasas()` es un efecto: escribe las tasas en el billete y en el panel del metro, y cuánto hace que se guardaron con `Intl.RelativeTimeFormat` ([Intl](/biblioteca-estandar/intl)): «hace 2 horas».
+
+En el arranque: `efecto(pintarTasas)` y `cargarTasas()`. Cuando lleguen las tasas nuevas, el efecto se entera solo.
+
+<Comprueba>
+
+Recarga: en la franja del billete aparecen las tres tasas. En la consola:
+
+```js
+estado.tasas            // { PEN: 1, MXN: 0.17…, EUR: 3.78…, USD: 3.47… }
+hace(Date.now() - 2 * 3600 * 1000)   // "hace 2 horas"
+```
+
+En la pestaña Red, elige **Offline** y borra la clave `gastos-del-viaje:tasas`: al recargar, dice «Tasas fijas (sin conexión)».
+
+</Comprueba>
+
+<Pistas>
+
+- `new Intl.RelativeTimeFormat('es', { numeric: 'auto' }).format(-1, 'day')` da «ayer»: con `numeric: 'auto'` usa palabras cuando puede.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+El resumen ([Agrupar datos](/colecciones/agrupar)). `totales()` reparte los gastos con `Object.groupBy` por categoría y, para cada una, suma sus `enSoles` y calcula el `exceso` sobre su tope (`Math.max(0, suma - tope)`). Devuelve el total y las categorías.
+
+`pintarResumen()` es un efecto:
+
+- el total, en tres partes con `formatToParts`: el símbolo pequeño, los enteros grandes y los centavos medianos;
+- el porcentaje del presupuesto, lo que queda (o cuánto te pasaste) y el medidor;
+- una línea por categoría: su porcentaje del total, sus soles y una barra contra su tope. Si se pasó, la barra termina en rojo y aparece «Excedido por…»;
+- la línea de letra chica y el número de serie (el total, con ceros adelante).
+
+En el arranque, `efecto(pintarResumen)`.
+
+<Comprueba>
+
+Recarga: el total, el 82 % (más o menos, según las tasas de hoy) y las cinco categorías. Alojamiento está pasado de su tope. En la consola, cambia una tasa y mira cómo todo se recalcula:
+
+```js
+estado.tasas = { ...estado.tasas, EUR: 5 };
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `formatToParts(1920.66)` da partes como `{ type: 'currency', value: 'S/' }`, `{ type: 'integer', value: '1' }`, `{ type: 'group', value: ',' }`… Junta las de cada tipo.
+- `Object.groupBy` no crea la clave de una categoría sin gastos: usa `porCategoria[clave] ?? []`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+El anillo guilloché, el gráfico del billete ([SVG](/navegador/canvas-y-svg)). Cada categoría ocupa un arco proporcional a lo que gastó: `escala` es cuántos grados vale un sol. Si se pasó de su tope, el exceso es un arco rojo aparte. Lo que queda del presupuesto, un arco apagado.
+
+Cada arco no es una línea sino **cuatro ondas** cruzadas, como en un billete. `onda(desde, hasta, fase)` recorre el círculo de grado en grado; en cada uno, el radio sube y baja con un seno: `118 + 9 × sen(grados × 18 + fase)`. Con cuatro fases distintas (0, 90, 180 y 270) las ondas se cruzan.
+
+Las ayudas: `svg(etiqueta, atributos, ...hijos)` crea elementos con `createElementNS` (los de SVG necesitan su espacio de nombres) y `punto(grados, radio)` pasa de un ángulo a coordenadas, con 0° arriba. Completan el anillo dos circunferencias finas y 72 marcas.
+
+En `pintarResumen`, llama a `pintarAnillo(categorias, total)`.
+
+<Comprueba>
+
+Recarga: el anillo se dibuja trazo a trazo, naranja para Alojamiento (con su tramo rojo), rosa para Comida… y el centro dice el porcentaje.
+
+</Comprueba>
+
+<Pistas>
+
+- Con `pathLength: 1`, el CSS puede animar el trazo con `stroke-dasharray: 1` y `stroke-dashoffset` de 1 a 0, sin saber cuánto mide el camino.
+- `x = radio × sen(ángulo)`, `y = -radio × cos(ángulo)`, con el ángulo en radianes.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+Los sellos ([Cambiar sin mutar](/colecciones/cambiar-sin-mutar)). `ORDENES` tiene una función de comparación para cada orden: más reciente, mayor monto, menor monto y nombre (con `localeCompare` en español).
+
+`visibles()` devuelve los gastos ordenados con **`toSorted`**, que ordena una copia. `sort()` cambiaría el array del estado: el Proxy avisaría y todos los efectos que leen los gastos volverían a correr, incluso el que guarda.
+
+`crearSello(gasto, i, exceso)` copia la plantilla: la foto (o la inicial sobre el color de la categoría), un código como `HG0310` (las iniciales y la fecha), la categoría y el día, el concepto, el monto original con su moneda y lo que vale en soles. El gasto más grande de una categoría pasada lleva el sello rojo **EXCEDE**.
+
+`pintarSellos()` es un efecto (solo pinta si la vista es el billete). El `<select>` del orden cambia `estado.orden`, y nada más: el efecto lo leyó, así que se entera solo.
+
+<Comprueba>
+
+Recarga: los 16 sellos, del más reciente al más viejo, con el hotel marcado EXCEDE. Elige «Mayor monto»: el hotel pasa primero.
+
+</Comprueba>
+
+<Pistas>
+
+- `concepto.split(/\s+/).filter((p) => p.length > 2)` se salta las palabras cortas («en», «de») para las iniciales.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+Filtros que se combinan, con currificación ([Estilo funcional](/funciones/estilo-funcional)). Cada filtro es una función que recibe **su configuración** y devuelve **otra función**, que recibe un gasto y dice si pasa:
+
+```js
+const porMonedas = (monedas) => (gasto) => monedas.length === 0 || monedas.includes(gasto.moneda);
+const enEuros = porMonedas(["EUR"]);   // una función: «¿es en euros?»
+```
+
+Escribe cuatro: `porTexto` (sin tildes ni mayúsculas, con `normalize('NFD')`), `porTramo`, `porCategorias` y `porMonedas`. Después, `todos(...pruebas)` las **compone**: devuelve una función que pasa si pasan todas. `filtroActual()` arma la de ahora con lo que hay en `estado.filtros`, y `visibles()` filtra con ella antes de ordenar.
+
+Los chips de categorías y de monedas los pinta `pintarFiltros()`, un efecto, con `aria-pressed`. Al tocar uno, `alternar` devuelve un **array nuevo** con el valor agregado o quitado: así el `set` del Proxy ve un valor distinto y avisa. El efecto también escribe el resultado («4 gastos · S/ 151.12») y muestra «Quitar filtros» si hay alguno.
+
+<Comprueba>
+
+Toca EUR y Comida: quedan 4 sellos. Escribe «churros»: queda uno. En la consola:
+
+```js
+porMonedas(["EUR"])({ moneda: "EUR" })   // true
+todos(porMonedas(["EUR"]), porCategorias(["comida"]))({ moneda: "EUR", categoria: "cultura" })   // false
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `estado.filtros.monedas.push('EUR')` también avisaría, pero `alternar` es más simple de seguir: siempre un array nuevo.
+- Agregar un filtro nuevo es escribir una función más y sumarla a `todos(...)`. Nada más cambia.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+Deshacer ([Copias](/objetos/copias), [Inmutabilidad](/objetos/inmutabilidad)). Antes de cada cambio, `recordar()` guarda una **copia profunda** de los gastos en el historial (hasta 30). `structuredClone` copia el objeto de verdad, `crudo(estado.gastos)`: un Proxy no se puede copiar.
+
+En desarrollo (cuando la página se abre como archivo o en `localhost`), la copia se **congela** con `Object.freeze`, todo hacia adentro. ¿Para qué? Si algún día un código cambia por error una copia del historial, deshacer volvería a un estado que nunca existió. Con la copia congelada y `'use strict'` al principio del archivo, ese error salta en el momento: escribir en un objeto congelado lanza un `TypeError`. Sin modo estricto, fallaría callado.
+
+`deshacer()` saca la última copia, hace **una copia de la copia** (la del historial está congelada, y los gastos tienen que poder editarse) y la pone en el estado, con `prepararGasto` en cada uno (`structuredClone` no copió el getter).
+
+`pintarDeshacer()` es un efecto: el contador y el botón desactivado si no hay nada. Y Ctrl + Z también deshace, salvo mientras se escribe en un campo.
+
+<Comprueba>
+
+```js
+recordar();
+Object.isFrozen(estado.historial[0][0])   // true
+estado.gastos[0].monto = 1;               // el gasto del estado sí cambia
+deshacer();                                // y vuelve
+```
+
+La consola no corre en modo estricto: ahí, escribir en la copia congelada no cambia nada, pero tampoco da error. Dentro de `app.js`, que empieza con `'use strict'`, sí lanza el `TypeError`.
+
+</Comprueba>
+
+<Pistas>
+
+- `Object.freeze` es superficial: congela el array, pero no los gastos de adentro. Por eso `congelar` se llama a sí misma con cada valor.
+- `estado.historial = [...estado.historial, copia]` y no `push`: un array nuevo, como en el paso 9.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={11} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+El formulario, en un `<dialog>` ([Diálogos](/navegador/dialogos-y-popovers)), el mismo para agregar y para editar. Arma una vez las monedas del `<select>` y los botones de categoría.
+
+`abrirFormulario(gasto)` llena los campos (o los deja listos para uno nuevo, con la fecha y la moneda del último gasto) y abre con `showModal()`. La fecha se escribe como **día/mes/año**: `aDiaMesAño` y `deDiaMesAño` van y vuelven, las barras se ponen solas al escribir y el botón del calendario abre el selector del navegador con `showPicker()`, como en el proyecto 9. Mientras escribes el monto, «≈ S/ 70.07» dice cuánto es en soles.
+
+Al cerrar con «Guardar», `guardarFormulario()` llama a `recordar()` y después:
+
+- si edita, `Object.assign(editando, cambios)`: cinco escrituras, **un solo redibujo**;
+- si es nuevo, `estado.gastos.push(prepararGasto({...}))`.
+
+`eliminar(gasto)` recuerda y deja los demás con `filter`. Un clic en cualquier sello (o fila del metro) abre el formulario: delegación en `document`, con `closest('[data-gasto]')`.
+
+<Comprueba>
+
+Toca un sello, cambia el monto y guarda: el total, el anillo, las categorías y el sello cambian juntos. En la consola, `redibujos` dice cuántas veces corrieron los efectos: subió de a uno por efecto, no por campo. Deshacer lo devuelve.
+
+</Comprueba>
+
+<Pistas>
+
+- `editando` es un gasto **del estado** (un Proxy): `Object.assign` escribe a través del Proxy, y por eso avisa.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={12} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+La vista Metro: los mismos datos, otro dibujo. Como todo sale del estado, agregar una vista es escribir **efectos nuevos**: nada de lo anterior cambia.
+
+`pintarPlano()` arma el plano en SVG:
+
+- `escalaDeDias()` devuelve una función que pasa de una fecha a una posición horizontal, del primer día del viaje al último;
+- cada tramo es una zona con la foto de su ciudad, recortada en círculo con un `<clipPath>`;
+- cada categoría es una **línea** horizontal y cada gasto una **estación** en su día, con el nombre inclinado. Si dos gastos son del mismo día, el segundo se corre un poco;
+- la línea que pasó su tope sigue con un tramo rojo que parpadea y «+S/ 81.70»;
+- si se filtra una sola categoría, las demás se apagan y un **tren** recorre la suya (`<animateMotion>`);
+- abajo, la leyenda (cada fila es un botón que filtra) y el aviso de la línea «fuera de servicio», con la foto de su gasto más grande.
+
+`pintarTabla()` es la lista de la derecha, y `pintarPanelMetro` (lo llama `pintarResumen`) escribe el total y el progreso del panel.
+
+`pintarVista()` muestra una vista u otra y **muda los filtros**: el mismo elemento pasa al panel del metro con `append`, con sus chips y sus oyentes. Nada se copia ni se duplica.
+
+<Comprueba>
+
+Toca «Metro»: cinco líneas de colores, las tres ciudades con su foto y la línea 1 fuera de servicio. Toca «Comida» en la leyenda: las otras se apagan y el tren sale. Los filtros están a la derecha y funcionan igual.
+
+</Comprueba>
+
+<Pistas>
+
+- Con `append`, un elemento que ya está en la página se **mueve**: no hace falta sacarlo antes.
+- Los efectos del metro empiezan con `if (estado.vista !== 'metro') return;`: igual leyeron `estado.vista`, así que corren cuando cambias de vista.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={13} proyecto="10-control-de-gastos" slug="control-de-gastos">
+
+Exportar e importar CSV ([Archivos](/navegador/archivos)). CSV es texto: una fila por línea y las celdas separadas por comas.
+
+- **Exportar**: `aCSV(gastos)` escribe la cabecera (`fecha,concepto,categoria,moneda,monto`) y una fila por gasto. Una celda con coma, salto o comillas va entre comillas, y sus comillas se escriben dobles: `"Paella, con ""amigos"""`. Se descarga con un `Blob`, como el `.ics` del proyecto 9, empezando con `﻿` para que Excel lea bien las tildes. Se exporta lo que dejan ver los filtros.
+- **Leer**: `leerCSV(texto)` recorre el texto **letra por letra**, recordando si está dentro de unas comillas. Una coma afuera corta la celda, un salto afuera corta la fila, y dos comillas seguidas adentro son una comilla.
+- **Importar**: `gastosDeCSV(texto)` busca cada columna por su nombre en la cabecera (pueden venir en otro orden), acepta la fecha como `2026-03-12` o `12/03/2026` y la categoría por su clave o su nombre, y cuenta las filas que no se pudieron leer. Si hay gastos válidos, `recordar()` y se suman al estado.
+
+<Comprueba>
+
+Exporta, abre el archivo con el bloc de notas y mira las comillas de «Metro de Madrid, 10 viajes». Borra un gasto, importa el mismo archivo: vuelven todos (repetidos). Deshacer quita la importación entera.
+
+</Comprueba>
+
+<Pistas>
+
+- `await archivo.text()` lee un archivo elegido como texto.
+- Vacía el `<input type="file">` después de leerlo (`value = ''`): si no, elegir el mismo archivo otra vez no dispara `change`.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A hacer un estado reactivo con **Proxy y Reflect**: anotar quién lee y avisar a quien leyó.
+- `WeakMap` para guardar datos de objetos sin retenerlos.
+- `queueMicrotask` para juntar muchos cambios en un solo redibujo.
+- Un getter **no enumerable** con `Object.defineProperty`: se calcula, no se guarda.
+- `fetch` con límite de tiempo, una caché con vencimiento y un plan B sin internet.
+- `Object.groupBy`, `toSorted` y arrays nuevos en lugar de mutar.
+- **Currificación y composición**: filtros que se arman de piezas.
+- Deshacer con `structuredClone`, y `Object.freeze` con modo estricto para atrapar errores en desarrollo.
+- `formatToParts` y `RelativeTimeFormat` de Intl.
+- Gráficos en SVG desde los datos: un anillo de ondas y un plano de metro.
+- Escribir y leer CSV, comillas incluidas.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Rehacer.** Ctrl + Shift + Z, con un segundo historial con lo que se deshizo (que se vacía cuando hay un cambio nuevo).
+- **Valores computados.** `computado(fn)`, como en Vue: un valor derivado, como el total, que se guarda y se recalcula solo cuando cambia lo que leyó.
+- **La tasa de cada día.** Guardar con cada gasto la tasa del día en que fue, en vez de convertir todo con la de hoy.
