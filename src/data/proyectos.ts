@@ -86,7 +86,7 @@ export const proyectos: Proyecto[] = [
   { numero: 14, slug: 'tarjetas-de-idiomas', titulo: 'Tarjetas de idiomas con voz', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'Vocabulario con repetición espaciada, que pronuncia cada palabra y te escucha decirla.',
     temas: ['Generadores', 'Voz', 'IndexedDB'] },
-  { numero: 15, slug: 'recetario', titulo: 'Recetario en modo cocina', nivel: 'intermedio', tamano: 'ancho',
+  { numero: 15, slug: 'recetario', titulo: 'Recetario en modo cocina', nivel: 'intermedio', tamano: 'ancho', publicado: true,
     resumen: 'Recetas que escalan las porciones, con temporizadores por paso y la pantalla siempre encendida.',
     temas: ['Promesas', 'Wake Lock', 'Voz'] },
   { numero: 16, slug: 'bitacora-gps', titulo: 'Bitácora de paseos con GPS', nivel: 'intermedio', tamano: 'ancho',

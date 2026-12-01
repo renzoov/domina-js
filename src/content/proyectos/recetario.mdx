@@ -1,0 +1,309 @@
+---
+slug: recetario
+carpeta: 15-recetario
+horas: 5
+intro: 'Tres recetas sobre el <b>mantel de hule</b> de la cocina. Cambias las porciones y las cantidades se reescriben con <b>fracciones de cocina</b>: «1 ½ tazas», «¾ taza», «1,5 kg». Cada paso que pide esperar pone un <b>temporizador</b>: son imanes que corren a la vez y suenan al terminar. La aplicación lee los pasos en voz alta, deja la <b>pantalla siempre encendida</b> y arma la lista de compras, lista para imprimir. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 11 pasos.'
+lecciones: [biblioteca-estandar/intl, asincronia/promesas, asincronia/abortcontroller, biblioteca-estandar/timers-y-consola, navegador/audio-video-y-camara, navegador/apis-del-dispositivo, colecciones/agrupar, navegador/dialogos-y-popovers, navegador/guardar-datos]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Una espera que se puede cancelar
+
+Un temporizador es una espera: una promesa que se cumple cuando pasa el tiempo. Pero en la cocina los planes cambian: quitas un temporizador, o le sumas un minuto. Para cancelar una espera que ya empezó, la promesa recibe la **señal** de un `AbortController` ([AbortController](/asincronia/abortcontroller)):
+
+```js
+function esperar(ms, senal) {
+  return new Promise((resolver, rechazar) => {
+    const id = setTimeout(resolver, ms);
+    senal.addEventListener("abort", () => {
+      clearTimeout(id);          // el tiempo ya no corre
+      rechazar(senal.reason);    // y la promesa falla con un AbortError
+    });
+  });
+}
+
+const control = new AbortController();
+esperar(8 * 60_000, control.signal).then(() => console.log("¡Listas las papas!"));
+control.abort();                 // la espera se cancela: el mensaje nunca sale
+```
+
+### La hora de término, no los segundos que faltan
+
+Para mostrar la cuenta regresiva, lo tentador es restar un segundo cada segundo. Pero cuando la pestaña está en segundo plano, el navegador atrasa los `setInterval` para ahorrar batería, y la cuenta se queda atrás. La solución: guardar **cuándo termina** (`Date.now() + ms`) y, cada vez que se pinta, calcular lo que falta: `termina - Date.now()`. Aunque el intervalo se atrase, el número siempre es el correcto ([Timers](/biblioteca-estandar/timers-y-consola)).
+
+### Imprimir solo una parte de la página
+
+El CSS puede tener reglas que solo valen al imprimir, dentro de `@media print`. Con eso, «Imprimir» saca solo la lista de compras, sin el mantel ni los botones:
+
+```css
+@media print {
+  body > :not(.compras) { display: none; }
+  .compras { position: static; box-shadow: none; }
+}
+```
+
+Desde JavaScript, imprimir es una línea: `window.print()`. Abre el diálogo del navegador, que ya usa esas reglas.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** Vas a ver el mantel, la hoja vacía y, a la derecha, el lugar de los temporizadores.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae:
+
+- arriba, el lugar de las **pestañas** de las recetas y los botones «No apagar la pantalla» y «Compras»;
+- el título, el origen y el control de **porciones** (−, el número y +);
+- a la izquierda, la **foto** y la lista de **ingredientes**; a la derecha, el **paso** actual, su botón de temporizador, los números de los pasos y la barra con Anterior, Leer en voz alta y Siguiente;
+- a la derecha de la hoja, la lista de **imanes**, y una **plantilla** `<template>` para cada uno;
+- el `<dialog>` de la **lista de compras**.
+
+El CSS pinta cada imán con las variables `--color` y `--letra`, y le da movimiento con las clases `pronto` (falta un minuto) y `listo`.
+
+<Nota tipo="consejo">
+Para probar los temporizadores sin esperar 8 minutos, en la consola: `ponerTemporizador("Prueba", 0.1)` pone uno de 6 segundos (desde el paso 7).
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="15-recetario" slug="recetario">
+
+Las recetas. Cada una tiene sus **porciones** (las de la receta original), sus ingredientes y sus pasos:
+
+- un **ingrediente** guarda la cantidad para esas porciones, la **unidad** (`'g'`, `'ml'`, `'taza'`, `'cda'`, `'cdta'`, `'pizca'`, o ninguna si se cuenta: 3 tomates), el **nombre** y el **pasillo** donde se compra. Cuando se cuenta, el nombre va en singular y plural: `['tomate', 'tomates']`;
+- un **paso** tiene su texto y un consejo, y si pide esperar, `minutos` y el nombre de su `temporizador`.
+
+`PASILLOS` es el orden del mercado, para la lista de compras. `estado` junta lo que cambia: la receta, las porciones, el paso y los temporizadores (un `Map`). `cuantasPorciones` usa `Intl.PluralRules` para decir «1 porción» o «6 porciones».
+
+<Comprueba>
+
+```js
+RECETAS.map((r) => r.nombre)   // ["Lomo saltado", "Ceviche", "Churros con chocolate"]
+cuantasPorciones(1)            // "1 porción"
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={2} proyecto="15-recetario" slug="recetario">
+
+Las cantidades. Escalar es multiplicar: si la receta es para 4 y quieres 6, el **factor** es `6 / 4 = 1.5`. Lo difícil es escribir el resultado como se dice en la cocina.
+
+**`enFraccion(n)`** separa la parte entera y busca la fracción más cercana al resto, entre ¼, ⅓, ½, ⅔ y ¾, con `reduce`. Si el resto no se parece a ninguna (2,4), deja el número con un decimal. Si se parece a 1 (1,98), sube al entero siguiente.
+
+Los **gramos y mililitros** los escribe [Intl.NumberFormat](/biblioteca-estandar/intl) con `style: 'unit'`: `unit: 'gram'` da «900 g», y desde 1000 se pasa a `'kilogram'`: «1,5 kg». Se redondean de 5 en 5: nadie pesa 937,5 g.
+
+Las **medidas caseras** (taza, cucharada) no están en Intl: van con su fracción y su plural. Ojo con el plural de las fracciones: se dice «½ taza» y «1 taza», pero «1 ½ tazas». `enPlural` usa el plural solo cuando pasa de 1.
+
+`textoIngrediente(ingrediente, factor)` junta todo y devuelve las dos partes: `{ cuanto: '1 ½ tazas', que: 'de arroz' }`.
+
+<Comprueba>
+
+```js
+enFraccion(1.5)     // "1 ½"
+enFraccion(0.75)    // "¾"
+textoIngrediente({ cantidad: 1000, unidad: "g", nombre: "papas" }, 1.5)
+// { cuanto: "1,5 kg", que: "de papas" }
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Para quedarte con la fracción más cercana: `FRACCIONES.reduce((mejor, f) => Math.abs(f[0] - resto) < Math.abs(mejor[0] - resto) ? f : mejor)`.
+- Entre el número y la unidad, Intl pone un espacio que no se corta (` `): así «900» y «g» nunca quedan en líneas distintas.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="15-recetario" slug="recetario">
+
+La receta en la hoja.
+
+- `pintarPestanas()` crea un botón por receta, con su foto chiquita. El `value` del botón es el `id` de la receta.
+- `pintarIngredientes()` calcula el factor y escribe cada ingrediente con `textoIngrediente`: la cantidad en negrita y el resto al lado.
+- `pintarReceta()` pone el título, el origen y la foto (con su texto alternativo), y marca la pestaña elegida con `aria-pressed`.
+- `elegirReceta(id)` busca la receta (o la primera, si el id no existe), vuelve al paso 1 y la recuerda en localStorage.
+
+Un solo listener en la barra de pestañas atiende a las tres, con `closest` ([delegación de eventos](/navegador/eventos)).
+
+<Comprueba>
+
+Recarga: aparece el lomo saltado con su foto y sus diez ingredientes para 4. Toca «Ceviche», recarga, y sigue el ceviche.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={4} proyecto="15-recetario" slug="recetario">
+
+Las porciones. − y + llaman a `cambiarPorciones(-1)` y `cambiarPorciones(1)`, que la deja entre 1 y 24 con `Math.min` y `Math.max`, la guarda en localStorage (una clave por receta) y vuelve a escribir los ingredientes. Los botones se apagan en los extremos.
+
+`leerPorciones(receta)` revisa lo que lee de localStorage, porque puede traer cualquier cosa: tiene que ser un entero entre 1 y 24. Si no, usa las de la receta.
+
+<Comprueba>
+
+Pon 6 porciones: «900 g de lomo fino», «1,5 kg de papas amarillas», «¾ taza de culantro picado». Cambia de receta y vuelve: sigue en 6.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={5} proyecto="15-recetario" slug="recetario">
+
+Los pasos, de a uno. `pintarPaso()` escribe el paso actual, «Paso 4 de 6» y su consejo, y arma los números de abajo: los ya hechos con la clase `hecho` y el actual con `aria-current="step"`, que un lector de pantalla anuncia como «paso actual».
+
+`irAPaso(n)` cambia de paso y le pasa el foco al título del paso, con `preventScroll` para que la página no salte. Así un lector de pantalla lee el paso nuevo.
+
+Las flechas ← y → también cambian de paso, salvo que la lista de compras esté abierta o estés escribiendo en un campo.
+
+<Comprueba>
+
+Siguiente, Anterior, los números y las flechas del teclado. En el paso 1, Anterior está apagado; en el 6, Siguiente.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={6} proyecto="15-recetario" slug="recetario">
+
+Un temporizador es una promesa: `esperar(ms, senal)`, la que viste en «Lo nuevo de este proyecto», más un detalle: si la señal ya estaba cancelada antes de empezar, rechaza enseguida.
+
+Y dos formatos: `reloj(ms)` da «1:42», y redondea hacia arriba (a los 0,3 segundos todavía falta 1); `minutosLargos` usa Intl con `unit: 'minute'` y `unitDisplay: 'long'` para escribir «8 minutos».
+
+<Comprueba>
+
+```js
+await esperar(1000)      // espera un segundo
+const control = new AbortController();
+const espera = esperar(5000, control.signal);
+control.abort();
+await espera             // AbortError: la espera se canceló
+reloj(102000)            // "1:42"
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={7} proyecto="15-recetario" slug="recetario">
+
+Varios temporizadores a la vez.
+
+Un temporizador guarda su nombre, **cuándo termina** (`termina`), si ya está `listo`, su color y su `AbortController`. `correr(temporizador)` crea el controlador y espera hasta `termina`; si se cancela, el `catch` ignora el `AbortError` (cualquier otro error, lo vuelve a lanzar).
+
+- `ponerTemporizador(nombre, minutos)` lo crea, lo guarda en el `Map` y lo pone a correr.
+- `terminar` lo marca como listo.
+- `sumarMinuto` cancela la espera y empieza otra un minuto más larga (o de un minuto, si ya había sonado).
+- `quitar` lo cancela y lo borra.
+
+`pintarImanes()` ordena con `toSorted`: primero los que sonaron, después el que termina antes. Como en las butacas del [proyecto 13](/proyectos/reserva-de-asientos), cada imán se crea una sola vez y se guarda en otro `Map`: `append` lo mueve a su lugar sin volver a crearlo, así la animación de pegarse no se repite. `pintarTiempos()` corre cada cuarto de segundo y calcula lo que falta con `termina - Date.now()`; en el último minuto, el imán late.
+
+El botón del paso dice «Poner 8 minutos · Papas fritas» y se apaga si ese temporizador ya está corriendo.
+
+<Comprueba>
+
+En el paso 3, «Poner 8 minutos»: aparece el imán. Pon el del arroz y el de la carne: el de la carne va primero. En la consola, `ponerTemporizador("Prueba", 0.1)`: a los 6 segundos dice «¡Listo!» y se sacude.
+
+</Comprueba>
+
+<Pistas>
+
+- `(b.listo - a.listo) || (a.termina - b.termina)`: restar booleanos da 1, 0 o −1, y si da 0, decide el `||`.
+- La X del imán es un `<button>` dentro del `<li>`: un solo listener en la lista atiende a todos, con `data-accion`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="15-recetario" slug="recetario">
+
+Cuando suena. El sonido se fabrica con [Web Audio](/navegador/audio-video-y-camara): un `AudioContext`, un **oscilador** a 880 Hz (un la agudo) y un nodo de **volumen** que sube y baja en 25 centésimas, tres veces. El volumen tiene que subir y bajar con `exponentialRampToValueAtTime`: si se corta de golpe, chasquea.
+
+Los navegadores solo dejan sonar audio después de un gesto de la persona. Por eso `prepararSonido()` crea el `AudioContext` (o lo despierta, si está suspendido) en el clic que pone el temporizador, y no cuando suena.
+
+`sonar` pita, vibra en el teléfono con `navigator.vibrate` (si no existe, `?.` no hace nada) y avisa.
+
+<Comprueba>
+
+Pon un temporizador de prueba de 6 segundos: suenan tres pitidos y abajo aparece «¡Listo: Prueba!».
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={9} proyecto="15-recetario" slug="recetario">
+
+Leer en voz alta, con `speechSynthesis`, como en las [tarjetas de idiomas](/proyectos/tarjetas-de-idiomas): un `SpeechSynthesisUtterance` en español (`lang: 'es'`), con una voz de Perú si hay y, si no, cualquiera en español. Las voces llegan un rato después de abrir la página, con el evento `voiceschanged`.
+
+«Leer en voz alta» lee el número del paso, el texto y el consejo. Y `sonar` también dice qué temporizador terminó: con las manos ocupadas, no hace falta mirar.
+
+Si el navegador no puede hablar, el botón se esconde.
+
+<Comprueba>
+
+«Leer en voz alta»: «Paso 1. Corta el lomo en tiras gruesas y sazónalo…».
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={10} proyecto="15-recetario" slug="recetario">
+
+La pantalla siempre encendida, con la Screen Wake Lock API ([APIs del dispositivo](/navegador/apis-del-dispositivo)). `navigator.wakeLock.request('screen')` devuelve un **candado**: mientras lo tengas, el sistema no apaga la pantalla.
+
+El candado se suelta solo cuando cambias de pestaña o minimizas, y avisa con el evento `release`. Por eso el estado guarda dos cosas distintas: si lo **pediste** (`quierePantalla`) y si lo **tienes** (`candado`). Al volver a la pestaña (`visibilitychange`), si lo habías pedido y no lo tienes, se pide otra vez.
+
+El botón muestra el estado con `aria-pressed`, que el CSS pinta de verde. Si el navegador no tiene Wake Lock, el botón se esconde.
+
+<Comprueba>
+
+«No apagar la pantalla»: se pone verde. Cambia de pestaña y vuelve: sigue verde, porque lo pidió otra vez.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={11} proyecto="15-recetario" slug="recetario">
+
+La lista de compras, en un `<dialog>` ([diálogos](/navegador/dialogos-y-popovers)).
+
+[`Object.groupBy`](/colecciones/agrupar) agrupa los ingredientes por pasillo: `{ "Verduras y frutas": [...], "Abarrotes": [...] }`. El objeto no garantiza un orden útil, así que se recorre `PASILLOS`, el orden del mercado, y se salta el que no tiene nada.
+
+Cada ingrediente es una casilla. Lo marcado se guarda en localStorage como la lista de posiciones de los ingredientes marcados, con un solo listener `change` en toda la lista. «Desmarcar todo» borra esa clave.
+
+«Imprimir» llama a `window.print()`. La hoja de estilos `@media print`, que ya viene en el CSS, esconde todo menos la lista.
+
+<Comprueba>
+
+«Compras»: tres pasillos, con las cantidades para tus porciones. Marca dos cosas, cierra y vuelve a abrir: siguen marcadas. «Imprimir»: la vista previa muestra solo la lista.
+
+</Comprueba>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A **escalar** una receta y escribir las cantidades como en la cocina, con fracciones, `Intl.NumberFormat` con unidades y plurales.
+- A hacer una **espera cancelable** con una promesa, `setTimeout` y `AbortController`.
+- Por qué se guarda **cuándo termina** un temporizador, y no cuánto le falta.
+- A manejar **varios temporizadores** a la vez con un `Map`, ordenados y sin volver a crear sus elementos.
+- A fabricar un sonido con **Web Audio**, y por qué el `AudioContext` se crea en un clic.
+- A mantener la **pantalla encendida** con Wake Lock, y a pedirla otra vez al volver.
+- A agrupar con **`Object.groupBy`** y a **imprimir** solo una parte de la página con `@media print`.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Tus recetas.** Un formulario para agregar recetas propias, guardadas en IndexedDB con su foto.
+- **Pausar.** Un botón para pausar un temporizador y retomarlo (pista: al pausar, guarda cuánto le quedaba).
+- **Varias recetas, una lista.** Que la lista de compras junte varias recetas y sume los ingredientes repetidos.

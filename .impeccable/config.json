@@ -326,6 +326,24 @@
         ],
         "createdAt": "2026-12-01T14:52:30.829Z",
         "reason": "Karaoke design chosen by the user in round 1 (grounded-karaoke mock uses the gradient lyric fill and neon glows)"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "proyectos/15-recetario/final/index.html"
+        ],
+        "createdAt": "2026-12-01T16:20:56.671Z",
+        "reason": "Mantel de hule chosen by the user in round 2: the cream oilcloth ground is the world"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "proyectos/15-recetario/final/index.html"
+        ],
+        "createdAt": "2026-12-01T16:20:56.828Z",
+        "reason": "False positive: the closed <dialog> is measured; .compras has 26px 30px padding when open"
       }
     ]
   }
