@@ -74,7 +74,7 @@ export const proyectos: Proyecto[] = [
     resumen: 'Gastos en varias monedas, con gráfico y filtros, sobre un sistema reactivo hecho con Proxy.',
     puntos: ["Tasas de cambio reales, guardadas en caché", "Filtros que se combinan y un gráfico que se redibuja solo", "Deshacer cualquier cambio", "Importar y exportar CSV"],
     temas: ['Proxy', 'Microtareas', 'SVG'] },
-  { numero: 11, slug: 'puzzle-deslizante', titulo: 'Puzzle deslizante con tu foto', nivel: 'intermedio', tamano: 'chico',
+  { numero: 11, slug: 'puzzle-deslizante', titulo: 'Puzzle deslizante con tu foto', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'El rompecabezas de 15 piezas, con tu imagen y un desorden que siempre tiene solución.',
     temas: ['Matrices', 'Canvas', 'Pointer Events'] },
   { numero: 12, slug: 'dividir-la-cuenta', titulo: 'Dividir la cuenta', nivel: 'intermedio', tamano: 'chico',

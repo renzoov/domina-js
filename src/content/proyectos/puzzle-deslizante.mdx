@@ -1,0 +1,394 @@
+---
+slug: puzzle-deslizante
+carpeta: 11-puzzle-deslizante
+horas: 5
+intro: 'El rompecabezas de 15 piezas, con fotos de viaje o con <b>la tuya</b>. Cada foto es un <b>cromo de colección</b>, con su récord en 3 × 3, 4 × 4 y 5 × 5. Las piezas se mueven con un toque, arrastrándolas o con las flechas, y el desorden <b>siempre tiene solución</b>. Por dentro, el tablero es una <b>matriz</b>. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 11 pasos.'
+lecciones: [colecciones/arrays, colecciones/metodos-de-array, colecciones/cambiar-sin-mutar, objetos/desestructuracion-y-spread, fundamentos/numeros, navegador/eventos, navegador/arrastrar-y-soltar, biblioteca-estandar/timers-y-consola, navegador/canvas-y-svg, navegador/archivos, navegador/guardar-datos, navegador/accesibilidad]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### El tablero es una matriz
+
+Una **matriz** es un array de filas, y cada fila es otro array ([Arrays](/colecciones/arrays)). El tablero armado de 4 × 4 es:
+
+```js
+[
+  [ 1,  2,  3,  4],
+  [ 5,  6,  7,  8],
+  [ 9, 10, 11, 12],
+  [13, 14, 15,  0],   // el 0 es el hueco
+]
+```
+
+`tablero[2][1]` es la fila 2, columna 1: el 10. Mover una pieza es cambiar dos números de lugar en la matriz; dibujar es recorrerla y poner cada pieza en su fila y su columna. Y como la pieza que va en `(fila, col)` es la número `fila * n + col + 1`, saber si está en su sitio es una cuenta.
+
+### No todos los desórdenes tienen solución
+
+Si mezclas las 15 piezas al azar, la **mitad** de las veces el puzzle no se puede armar. Deslizar piezas nunca cambia la «paridad» del tablero, y en la mitad de los desórdenes es la contraria a la del tablero armado. Por eso el desafío más famoso del juego, armarlo con la 14 y la 15 cambiadas de lugar, hizo furor en 1880 y nadie lo resolvió: era imposible.
+
+La paridad se mide con las **inversiones**: los pares de piezas que están en el orden equivocado (un número mayor antes que uno menor, leyendo fila por fila). Con eso, la app sabe si un desorden tiene solución, y si no la tiene, lo arregla cambiando dos piezas de lugar.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** Vas a ver el cromo rojo de Arequipa con el tablero vacío, el dorso con los récords y los botones, que todavía no hacen nada.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae:
+
+- a la izquierda, el **sobre** (un `<input type="file">` con su etiqueta) y el **mazo**, una lista vacía;
+- al centro, el **cromo**: el tablero (un `<div>` vacío), la foto entera escondida encima, las cifras y, del otro lado, el **reverso** que se ve al completarlo;
+- a la derecha, el **dorso** con la tabla de récords, el tamaño, «Mezclar», «Ver el cromo entero» y el interruptor de los números;
+- una **plantilla** `<template>` para cada cromo del mazo, y las 8 **fotos** en `fotos/`, ya recortadas al cuadrado.
+
+El CSS ubica cada pieza con dos variables, `--fila` y `--col`: `transform: translate(calc(var(--col) * (100% + var(--hueco))), …)`. Cuando cambias una, la pieza se desliza sola, porque el CSS anima el `transform`.
+
+<Nota tipo="consejo">
+La partida, tu foto y tus récords se guardan en localStorage. Si quieres empezar de cero, en la pestaña Application: **Storage › Clear site data**.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+Los datos fijos:
+
+- `COLECCION`: las 8 fotos, cada una con su `id` (el nombre del archivo en `fotos/`), su nombre, su lugar y su **color**, como el color del equipo en un cromo de béisbol. `TU_FOTO` es el cromo de la foto que subas en el paso 9.
+- `TAMAÑOS`: `[3, 4, 5]`. Sí, `ñ` vale en un nombre de variable.
+- Las claves de localStorage: la partida, los récords, tu foto y si se ven los números.
+
+`reloj(segundos)` escribe el tiempo como un reloj: `84` → `'1:24'`. Los segundos se completan con un cero con `padStart(2, '0')` (si no, `1:5` en vez de `1:05`), y pasada una hora aparece la hora: `'1:02:05'`.
+
+Después, los elementos, `crear` (la de los proyectos anteriores) y dos formas de avisar: `anunciar(texto)` para los lectores de pantalla (el `<p aria-live>` escondido) y `avisar(texto)` para un aviso a la vista, bajo el sobre.
+
+<Comprueba>
+
+```js
+reloj(84)     // "1:24"
+reloj(5)      // "0:05"
+reloj(3725)   // "1:02:05"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Los minutos de `reloj` son `Math.floor(total / 60) % 60`: el `% 60` los deja entre 0 y 59 cuando hay horas.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+Cuatro funciones para la matriz:
+
+- **`armado(n)`**: el tablero resuelto, con dos `Array.from` anidados: uno de `n` filas y, en cada fila, uno de `n` columnas. La casilla `(fila, col)` vale `fila * n + col + 1`, salvo la última, que es el hueco: el `% (n * n)` convierte el 16 en 0.
+- **`buscar(matriz, numero)`**: dónde está un número. Recorre las filas con `entries()` (que da el índice y la fila) y busca en cada una con `indexOf`. Devuelve `{ fila, col }`.
+- **`enSuSitio(matriz)`**: cuántas piezas están en su lugar. Con `flat()` la matriz se vuelve una lista de 16, y en la lista la pieza `i + 1` va en el índice `i`. `estaArmado` compara con `n² − 1`.
+- **`enFilas(lista, n)`**: lo contrario de `flat()`. Corta una lista en filas de `n` con `slice`; la usa el paso 3.
+
+<Comprueba>
+
+```js
+armado(3)                      // [[1, 2, 3], [4, 5, 6], [7, 8, 0]]
+buscar(armado(4), 0)           // { fila: 3, col: 3 }
+enSuSitio(armado(4))           // 15
+enFilas([1, 2, 3, 4, 5, 6, 7, 8, 0], 3)   // [[1, 2, 3], [4, 5, 6], [7, 8, 0]]
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `Array.from({ length: 4 }, (_, i) => i)` da `[0, 1, 2, 3]`: el segundo argumento recibe el índice.
+- No armes la matriz con `Array(4).fill([])`: las cuatro filas serían **el mismo** array, y cambiar una las cambiaría todas.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+Un desorden que siempre se puede armar:
+
+- **`barajar(lista)`**: el algoritmo de **Fisher-Yates**. Recorre la lista desde el final y cambia cada elemento con uno al azar de los que quedan antes (él incluido). Así cada orden posible sale con la misma probabilidad; ordenar con `sort(() => Math.random() - 0.5)` no lo logra. Trabaja sobre una copia: no cambia el array que recibe.
+- **`inversiones(lista)`**: sin el hueco, cuenta los pares `(i, j)` con `i < j` y `lista[i] > lista[j]`. Dos `for` anidados.
+- **`tieneSolucion(lista, n)`**: con `n` impar (3 × 3, 5 × 5), si las inversiones son **pares**. Con `n` par (4 × 4) también cuenta en qué fila está el hueco, **contando desde abajo** (la de abajo es la 1): la suma de las dos tiene que ser **impar**.
+- **`mezclar(n)`**: baraja los números del tablero armado. Si salió sin solución, cambia dos piezas de lugar (dos que no sean el hueco): eso suma o resta una inversión y da vuelta la paridad. Y si por casualidad salió armado, vuelve a barajar: por eso el `do…while`.
+
+<Comprueba>
+
+```js
+inversiones([1, 2, 3, 4, 5, 6, 8, 7, 0])      // 1: el 8 está antes que el 7
+tieneSolucion([1, 2, 3, 4, 5, 6, 8, 7, 0], 3) // false
+mezclar(4)                                    // un 4 × 4 distinto cada vez
+tieneSolucion(mezclar(4).flat(), 4)           // siempre true
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Para cambiar dos elementos de lugar no hace falta una variable auxiliar: `[a[i], a[j]] = [a[j], a[i]]` ([Desestructuración](/objetos/desestructuracion-y-spread)).
+- El hueco no cuenta para las inversiones: filtra los ceros antes de contar.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+El estado y las piezas en pantalla.
+
+`estado` guarda toda la partida: el cromo (el `id` de la foto), el tamaño `n`, el tablero, los movimientos, los segundos y si está armado. `fotoDe(id)` da la ruta de la foto, y `cromoDe(id)` sus datos.
+
+- **`armarPiezas()`**: crea un `<button class="pieza">` por número, del 1 al `n² − 1`, y los guarda en el `Map` `piezas` (número → botón). Cada pieza muestra **su** parte de la foto: la foto va de fondo de todas, agrandada `n` veces (eso lo hace el CSS), y `background-position` elige el pedazo. Para la columna `col` es `col / (n − 1) * 100 %`: `0 %` es el borde izquierdo y `100 %` el derecho.
+- **`pintar()`**: recorre la matriz y le pone a cada pieza su `--fila` y su `--col`, y la clase `en-su-sitio` si está en su lugar (el triángulo dorado). Además, el color del cromo (la variable `--c`), su nombre, la foto (`--foto` en el tablero) y las cifras.
+- **`nuevaPartida()`**: mezcla, pone las cifras en cero, arma las piezas y pinta.
+
+Las piezas se crean **una vez por partida**: al mover, `pintar()` solo cambia sus variables, y el CSS las desliza. Si las crearas de nuevo cada vez, no habría animación.
+
+Al final del archivo, el arranque: `empezar()`, que por ahora es `nuevaPartida()`.
+
+<Comprueba>
+
+Recarga: aparece el tablero mezclado con la catedral de Arequipa. En la consola:
+
+```js
+estado.tablero = armado(4); pintar();   // se arma solo, deslizando cada pieza
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `elemento.style.setProperty('--fila', 2)` cambia una variable de CSS en un elemento.
+- `estado.tablero.forEach((valores, fila) => valores.forEach((numero, col) => …))`: el `forEach` de afuera da las filas y el de adentro, las columnas.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+Mover con un toque. Se puede tocar **cualquier** pieza que esté en la fila o en la columna del hueco: se desliza ella y también todas las que hay entre ella y el hueco.
+
+- **`caminoAlHueco(matriz, fila, col)`**: las casillas desde la pieza hasta el hueco, sin el hueco. Si no están en la misma fila ni en la misma columna, `[]`. El `for` avanza con `Math.sign`, que da `1`, `-1` o `0`: la dirección hacia el hueco.
+- **`deslizar(matriz, fila, col)`**: recorre el camino **desde la casilla más cercana al hueco** (`toReversed()`): cada pieza pasa al hueco, y el hueco pasa a su casilla. Devuelve cuántas piezas se movieron.
+- **`jugar(fila, col)`**: desliza, suma los movimientos (uno por pieza) y pinta.
+
+El tablero tiene **un solo** listener de `click` ([Eventos](/navegador/eventos)): `evento.target.closest('.pieza')` da la pieza tocada, aunque el clic caiga en su número. Y «Mezclar» llama a `nuevaPartida`.
+
+<Comprueba>
+
+Toca una pieza al lado del hueco: se desliza. Toca una del otro extremo de la fila: se mueve la fila entera y el contador suma 2 o 3.
+
+</Comprueba>
+
+<Pistas>
+
+- Si recorres el camino en el orden normal (desde la pieza tocada), la primera pieza pisa a la segunda antes de que esta se mueva.
+- `toReversed()` devuelve una copia dada vuelta, sin cambiar el array ([Cambiar sin mutar](/colecciones/cambiar-sin-mutar)).
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+El teclado. La flecha dice hacia dónde **va la pieza**: con ←, la pieza que está a la derecha del hueco se desliza a la izquierda, al hueco.
+
+`FLECHAS` guarda, para cada tecla, cuánto hay que sumarle a la fila y a la columna del hueco para llegar a esa pieza: `ArrowLeft: [0, 1]` es «la de la derecha». `alTeclear` suma, revisa que la casilla esté dentro del tablero y juega. `preventDefault()` evita que las flechas además muevan la página.
+
+Una excepción: en los botones de tamaño (radios), las flechas cambian la opción, y no hay que robárselas.
+
+<Comprueba>
+
+Haz clic en un lugar vacío de la página y prueba las cuatro flechas.
+
+</Comprueba>
+
+<Pistas>
+
+- `evento.target instanceof HTMLInputElement` dice si la tecla se apretó en un `<input>`.
+- No muevas la página con las flechas solo si la jugada se hizo: si la casilla está afuera, deja que la flecha haga lo de siempre.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+Arrastrar, con **Pointer Events**: los mismos eventos para el mouse, el dedo y el lápiz ([Arrastrar y soltar](/navegador/arrastrar-y-soltar)).
+
+- **`pointerdown`** (`alApretar`): si la pieza puede moverse, guarda en `arrastre` la jugada, el grupo de piezas que se mueve (las del camino al hueco), la dirección y dónde empezó. Y llama a `pieza.setPointerCapture(evento.pointerId)`: así la pieza sigue recibiendo los eventos aunque el dedo se salga de ella, o del tablero.
+- **`pointermove`** (`alArrastrar`): cuánto avanzó **en la dirección del hueco**, entre 0 y una casilla. Es un producto: `dx * dc + dy * df` toma solo la parte del movimiento que va hacia el hueco. El grupo se corre con la propiedad `translate`, que se suma al `transform` que ya ubica cada pieza.
+- **`pointerup`** (`soltarPieza`): si pasó un tercio de la casilla, la jugada cuenta. Si casi no se movió (menos de 6 px), fue un **toque**, y también cuenta. Con `pointercancel` (el sistema se llevó el puntero, por ejemplo para hacer scroll), vuelve a su lugar.
+
+Ahora el `click` del paso 5 sobra para el mouse y el dedo: `pointerup` ya los maneja, y la jugada se haría dos veces. Pero el teclado también hace `click` (Enter sobre una pieza), y ese `click` tiene `evento.detail === 0`. Por eso `alTocar` ignora los clics con `detail > 0`.
+
+El CSS pone `touch-action: none` en el tablero: sin eso, en el celular, arrastrar movería la página en vez de la pieza.
+
+<Comprueba>
+
+Arrastra una pieza hacia el hueco y suéltala a la mitad: entra. Arrástrala un poquito y suéltala: vuelve. Arrástrala para el otro lado: no se mueve. Prueba también con el celular (o con el modo de dispositivo de DevTools).
+
+</Comprueba>
+
+<Pistas>
+
+- `Math.min(Math.max(valor, 0), casilla)` deja `valor` entre 0 y `casilla`.
+- Mientras arrastras, la pieza no debe animarse (iría atrasada): la clase `arrastrando` le quita la transición.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+El tiempo ([Timers](/biblioteca-estandar/timers-y-consola)). El reloj arranca con la primera jugada (`arrancarReloj()` en `jugar`) y se detiene en `nuevaPartida`.
+
+No sumes un segundo en cada `setInterval`: los intervalos se atrasan un poco cada vez, y en una pestaña escondida el navegador casi no los corre. Guarda cuándo empezó (`inicio`) y en cada `tic` calcula `(Date.now() - inicio) / 1000`. El intervalo es de 250 ms para que el reloj cambie justo al pasar el segundo.
+
+Si la partida ya llevaba tiempo (una guardada, paso 10), `inicio` se corre hacia atrás esos segundos: `Date.now() - estado.segundos * 1000`.
+
+Y si cambias de pestaña, `visibilitychange` pausa el reloj: sigue con la próxima jugada.
+
+<Comprueba>
+
+Juega una pieza y mira el tiempo. Cambia de pestaña un rato y vuelve: el tiempo está donde lo dejaste.
+
+</Comprueba>
+
+<Pistas>
+
+- `arrancarReloj` no hace nada si ya hay un intervalo: si no, cada jugada sumaría otro.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+Tu foto, con **Canvas** ([Canvas y SVG](/navegador/canvas-y-svg)).
+
+`cuadrada(archivo)` recorta la foto al cuadrado y la achica:
+
+1. `createImageBitmap(archivo)` decodifica la imagen.
+2. El cuadrado es tan grande como el lado más corto, y va centrado: empieza en `(ancho − lado) / 2`.
+3. Un `<canvas>` de 800 × 800 (o menos, si la foto es más chica) y `drawImage` con **9 argumentos**: la imagen, qué parte de ella (x, y, ancho, alto) y en qué parte del lienzo se dibuja. Ahí se recorta y se achica a la vez.
+4. `toDataURL('image/jpeg', 0.85)` da la imagen como texto, una *data URL*, que se puede guardar en localStorage y usar como fondo de las piezas.
+
+`abrirSobre(archivo)` revisa que sea una imagen, la recorta, la guarda (si no cabe, avisa) y empieza una partida con `TU_FOTO`. La foto llega de tres lugares ([Archivos](/navegador/archivos)):
+
+- **elegida**, con el `<input type="file">` del sobre;
+- **soltada** sobre la página: en `dragover` hay que llamar a `preventDefault()`, o el navegador no deja soltar (y abriría la imagen en la pestaña);
+- **pegada** con Ctrl + V: el evento `paste` trae los archivos en `clipboardData.files`.
+
+<Comprueba>
+
+Abre un sobre con una foto tuya: el cromo se vuelve violeta, «Tu foto», con tu imagen en piezas. Recarga: sigue ahí. Prueba también a soltar una foto sobre la página, o a copiar una imagen y pegarla.
+
+</Comprueba>
+
+<Pistas>
+
+- Vacía el `<input type="file">` después de leerlo (`value = ''`): si no, elegir la misma foto otra vez no dispara `change`.
+- Llama a `imagen.close()` cuando termines con el `ImageBitmap`: libera la memoria enseguida.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+La colección, el tamaño y la partida guardada ([Guardar datos](/navegador/guardar-datos)).
+
+- **`pintarColeccion()`**: un cromo por foto, clonando la `<template>`. Cada carta lleva su color (`--c`), su `data-cromo` y `aria-pressed="true"` la que estás jugando (el CSS le pone la esquina dorada «En juego»). Si subiste una foto, «Tu foto» va primera.
+- **`elegirCromo(id)`**: cambia de foto y empieza una partida. Un solo listener en el mazo, con `closest('[data-cromo]')`.
+- El **tamaño**: el `change` de los radios cambia `estado.n` y empieza otra partida.
+- **`guardarPartida()`**: `JSON.stringify(estado)` en cada jugada.
+- **`cargarPartida()`**: al abrir, si hay una partida guardada, la retoma. Pero antes la revisa con **`esPartida`**: el tamaño es uno de los tres, el tablero tiene `n` filas de `n` números, y esos números, ordenados, son exactamente `0, 1, 2… n² − 1`. Un tablero roto (editado a mano, o de otra versión) haría una partida imposible. Y si la guardada ya estaba armada, empieza una nueva con la misma foto.
+
+Ahora `empezar()` prueba `cargarPartida()` antes de mezclar, y el interruptor de los números pone o quita la clase `sin-numeros` (y lo recuerda).
+
+<Comprueba>
+
+Mueve unas piezas, cambia a 3 × 3 y elige Madrid. Recarga la página: vuelves a Madrid en 3 × 3, con las piezas donde estaban.
+
+</Comprueba>
+
+<Pistas>
+
+- `matriz.flat().toSorted((a, b) => a - b)` ordena una copia: sin el `(a, b) => a - b`, `sort` ordena como texto y el 10 queda antes que el 2.
+- `JSON.parse` de algo que no es JSON lanza un error: va en un `try`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={11} proyecto="11-puzzle-deslizante" slug="puzzle-deslizante">
+
+Completar el cromo. Cuando `jugar` deja el tablero armado, llama a `terminar()`:
+
+1. Detiene el reloj y marca la partida como armada: `jugar` ya no mueve nada.
+2. Compara con tu **récord** de esa foto en ese tamaño (la clave es `'madrid:3'`). `esMejor`: menos tiempo y, si empatan, menos movimientos. Si es mejor, lo guarda.
+3. Llena el reverso (la foto entera, el tiempo, los movimientos y tu récord) y muestra la esquina «Récord nuevo» si lo fue.
+4. Vuelve a pintar la tabla de récords y el mazo, que ahora dice en qué tamaños armaste cada foto.
+5. Espera a que la última pieza llegue (450 ms) y **da vuelta el cromo**: la clase `volteado` lo gira 180° con CSS.
+
+`voltear(alReves)` también pone `inert` en la cara que no se ve: así el teclado y los lectores de pantalla no entran en lo que está de espaldas ([Accesibilidad](/navegador/accesibilidad)). Y lleva el foco a «Mezclar otra vez».
+
+`pintarRecords()` arma la tabla del dorso, del más rápido al más lento, con una fila resaltada para la foto y el tamaño que juegas. La fila «Ahora» del pie se actualiza en `pintar()` y en cada `tic`.
+
+Por último, **espiar**: mientras mantienes apretado «Ver el cromo entero» (`pointerdown` y `pointerup`) o la barra espaciadora (`keydown` y `keyup`), la foto entera aparece sobre el tablero.
+
+<Comprueba>
+
+En la consola, deja el tablero a una jugada:
+
+```js
+estado.tablero = armado(4);
+[estado.tablero[3][2], estado.tablero[3][3]] = [0, 15];
+armarPiezas(); pintar();
+```
+
+Mueve la 15: el cromo se da vuelta con «Récord nuevo», y la tabla del dorso tiene su primera fila.
+
+</Comprueba>
+
+<Pistas>
+
+- Guarda los segundos enteros (`Math.floor`): si no, `1.2` y `1.4` segundos se ven iguales en la tabla pero no empatan.
+- La barra espaciadora sobre un botón lo aprieta: espía solo si el foco no está en un botón (salvo en «Ver»).
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A representar un tablero como una **matriz**: crearla con `Array.from`, recorrerla, aplanarla con `flat()` y volver a cortarla en filas.
+- **Fisher-Yates** para mezclar bien, y la **paridad de las inversiones** para saber si un desorden tiene solución.
+- A mover piezas en la matriz con `Math.sign` y `toReversed()`, y a dejar que el CSS las anime con variables.
+- **Pointer Events** con `setPointerCapture`: un mismo código para el mouse, el dedo y el lápiz.
+- Un reloj que no se atrasa, con `Date.now()`, y `visibilitychange` para pausarlo.
+- **Canvas**: recortar y achicar una foto con `drawImage` y guardarla con `toDataURL`.
+- Recibir archivos de un `<input>`, arrastrados o pegados.
+- A guardar la partida y **revisar** lo que viene de localStorage antes de usarlo.
+- `inert`, `aria-pressed` y `aria-live` para que el juego también se pueda usar con el teclado y un lector de pantalla.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Una pista.** Resolver el puzzle con la búsqueda A* (con la distancia de Manhattan como estimación) y mostrar la próxima jugada. En 3 × 3 es instantáneo; en 4 × 4 ya cuesta.
+- **Deshacer.** Ctrl + Z, guardando cada jugada en una pila.
+- **Varias fotos propias.** Guardarlas en IndexedDB como `Blob`, como en el proyecto 9, y tener tu propio mazo.
