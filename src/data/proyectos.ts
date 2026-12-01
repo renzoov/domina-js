@@ -83,7 +83,7 @@ export const proyectos: Proyecto[] = [
   { numero: 13, slug: 'reserva-de-asientos', titulo: 'Reserva de asientos', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'Si dos pestañas piden la misma butaca, solo una se la lleva.',
     temas: ['SVG', 'Web Locks', 'BroadcastChannel'] },
-  { numero: 14, slug: 'tarjetas-de-idiomas', titulo: 'Tarjetas de idiomas con voz', nivel: 'intermedio', tamano: 'chico',
+  { numero: 14, slug: 'tarjetas-de-idiomas', titulo: 'Tarjetas de idiomas con voz', nivel: 'intermedio', tamano: 'chico', publicado: true,
     resumen: 'Vocabulario con repetición espaciada, que pronuncia cada palabra y te escucha decirla.',
     temas: ['Generadores', 'Voz', 'IndexedDB'] },
   { numero: 15, slug: 'recetario', titulo: 'Recetario en modo cocina', nivel: 'intermedio', tamano: 'ancho',

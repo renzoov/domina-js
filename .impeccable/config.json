@@ -290,6 +290,42 @@
         ],
         "createdAt": "2026-11-24T21:18:04.485Z",
         "reason": "agent: the <img> elements are inside a <template> and a <dialog>; app.js sets their src at runtime"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "proyectos/14-tarjetas-de-idiomas/final/estilos.css"
+        ],
+        "createdAt": "2026-12-01T14:34:33.850Z",
+        "reason": "Karaoke design chosen by the user in round 1 (grounded-karaoke mock): the gradient fill sweeping the lyric word is the core metaphor"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "proyectos/14-tarjetas-de-idiomas/inicial/estilos.css"
+        ],
+        "createdAt": "2026-12-01T14:52:30.468Z",
+        "reason": "Karaoke design chosen by the user in round 1 (grounded-karaoke mock uses the gradient lyric fill and neon glows)"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "proyectos/14-tarjetas-de-idiomas/final/index.html"
+        ],
+        "createdAt": "2026-12-01T14:52:30.646Z",
+        "reason": "Karaoke design chosen by the user in round 1 (grounded-karaoke mock uses the gradient lyric fill and neon glows)"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "proyectos/14-tarjetas-de-idiomas/inicial/index.html"
+        ],
+        "createdAt": "2026-12-01T14:52:30.829Z",
+        "reason": "Karaoke design chosen by the user in round 1 (grounded-karaoke mock uses the gradient lyric fill and neon glows)"
       }
     ]
   }

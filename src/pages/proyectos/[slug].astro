@@ -31,6 +31,9 @@ const ids = pasos.map((p) => `proyecto/${datos.slug}/paso-${p.n}`);
 // La captura vive en la carpeta del proyecto (submódulo)
 const capturas = import.meta.glob<{ default: ImageMetadata }>('/proyectos/*/captura.png', { eager: true });
 const captura = capturas[`/proyectos/${guia.data.carpeta}/captura.png`]?.default;
+// Su texto alternativo es el de la imagen del README del proyecto: ![…](captura.png)
+const readme = readFileSync(join(process.cwd(), 'proyectos', guia.data.carpeta, 'README.md'), 'utf8');
+const altCaptura = readme.match(/!\[([^\]]+)\]\(captura\.png\)/)?.[1] ?? `Así queda el proyecto ${datos.titulo} terminado.`;
 
 const lecciones = guia.data.lecciones.map((clave) => {
   const [s, t] = clave.split('/');
@@ -68,7 +71,7 @@ const siguiente = proyectos.find((p) => p.numero === datos.numero + 1);
       </div>
       {captura && (
         <figure class="captura">
-          <img src={captura.src} width={captura.width} height={captura.height} alt={`Así queda el ${datos.titulo} terminado: cinco chips de color sobre una mesa oscura, cada uno con su ficha técnica.`} loading="eager" />
+          <img src={captura.src} width={captura.width} height={captura.height} alt={altCaptura} loading="eager" />
         </figure>
       )}
     </header>

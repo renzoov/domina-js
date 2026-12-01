@@ -1,0 +1,440 @@
+---
+slug: tarjetas-de-idiomas
+carpeta: 14-tarjetas-de-idiomas
+horas: 5
+intro: 'Vocabulario con <b>repetición espaciada</b>, como en un karaoke. La foto de cada tarjeta va de fondo y la palabra empieza borrosa: primero intentas decirla de memoria. La aplicación <b>te escucha</b> decirla y, si no la sabías, <b>te la pronuncia</b> mientras la palabra se pinta letra por letra. Las tarjetas que sabes suben de caja y vuelven cada vez más espaciadas. Por dentro, el mazo es un objeto <b>iterable</b> y cada sesión es un <b>generador</b>. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 12 pasos.'
+lecciones: [iteradores/generadores, iteradores/protocolo-iterable, iteradores/iterator-helpers, metaprogramacion/symbols-conocidos, clases/campos-privados, biblioteca-estandar/fechas, biblioteca-estandar/intl, navegador/guardar-datos, navegador/archivos, biblioteca-estandar/expresiones-regulares]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Un generador que recibe respuestas
+
+En la lección de [generadores](/iteradores/generadores), `yield` entrega un valor y el generador se queda en pausa. Pero `yield` también **recibe**: lo que le pases a `next(valor)` es lo que vale el `yield` cuando el generador sigue.
+
+```js
+function* preguntas() {
+  const nombre = yield "¿Cómo te llamas?";
+  const edad = yield `Hola, ${nombre}. ¿Cuántos años tienes?`;
+  return `${nombre} tiene ${edad} años`;
+}
+
+const charla = preguntas();
+charla.next().value;       // "¿Cómo te llamas?"  (el primer next no lleva valor: no hay yield esperando)
+charla.next("Ana").value;  // "Hola, Ana. ¿Cuántos años tienes?"
+charla.next(30);           // { value: "Ana tiene 30 años", done: true }
+```
+
+Una sesión de repaso es eso mismo: el generador da una tarjeta, espera tu respuesta (`next(true)` si la sabías) y decide cuál sigue. Con `return` entrega el resumen.
+
+### El navegador habla…
+
+`speechSynthesis` lee un texto en voz alta. Cada frase es un `SpeechSynthesisUtterance`, con su idioma, su voz y su velocidad, y avisa con eventos cuándo empieza, por qué palabra va (`boundary`) y cuándo termina.
+
+```js
+const dicho = new SpeechSynthesisUtterance("the beach");
+dicho.lang = "en-US";
+dicho.onend = () => console.log("terminó");
+speechSynthesis.speak(dicho);
+```
+
+Las voces son las de tu sistema, así que funciona sin internet. Ojo: al abrir la página, `speechSynthesis.getVoices()` suele llegar vacío, y las voces aparecen un rato después, con el evento `voiceschanged`.
+
+### …y escucha
+
+`SpeechRecognition` hace lo contrario: escucha el micrófono y te da lo que entendió, con varias alternativas y la **confianza** de cada una (de 0 a 1).
+
+```js
+const Reconocimiento = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+const oido = new Reconocimiento();
+oido.lang = "en-US";
+oido.maxAlternatives = 5;
+oido.onresult = (evento) => console.log([...evento.results[0]].map((a) => a.transcript));
+oido.start(); // la primera vez, el navegador pide permiso para el micrófono
+```
+
+No está en todos los navegadores: lo traen Chrome y Edge (con el prefijo `webkit`) y Safari, pero no Firefox. Y en Chrome el audio se manda a los servidores de Google, así que necesita internet. Por eso el proyecto tiene un **plan B**: los botones «La sabía» y «No la sabía» funcionan siempre, y pasan al frente cuando el micrófono no está.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** Vas a ver la pantalla oscura, los botones y, arriba a la derecha, las cinco cajas vacías.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae:
+
+- arriba a la izquierda, los **puntos** y el **progreso** («Tarjeta 3 de 8 · caja 2»);
+- arriba a la derecha, el **selector de mazos**, las **cinco cajas** con su contador y los botones «Palabras» e «Importar CSV»;
+- abajo, la **tarjeta**: la pregunta («¿Cómo se dice la playa?»), la palabra en dos capas (`#fantasma` y `#relleno`), la pronunciación, la onda del micrófono, los botones «Escuchar» y «Cantarla» y, debajo, «La sabía» y «No la sabía»;
+- la pantalla del **final** de la sesión, oculta;
+- dos `<dialog>`: la **lista** de palabras y el formulario para **importar**.
+
+El CSS hace casi toda la magia, y la maneja con unos pocos atributos:
+
+- `data-estado="oculta"` o `"revelada"` en `#letra`: borrosa o a la vista;
+- las variables `--avance` (cuánto de la palabra está pintado, de 0 a 1), `--largo` (cuántas letras tiene, para el tamaño), `--foto` y `--tono` (el fondo);
+- las clases `escuchando` y `sin-micro` en `<body>`.
+
+<Nota tipo="consejo">
+Desde el paso 4, los mazos se guardan en IndexedDB. Para empezar de cero, en las herramientas de desarrollo: **Application › Storage › Clear site data** (en Firefox, **Almacenamiento**). Desde el paso 11, también puedes usar «Empezar este mazo de cero».
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+Los datos:
+
+- `DIAS_POR_CAJA`: cada cuántos días vuelve una tarjeta de cada caja. La caja 1, cada día; la 5, cada dos semanas.
+- `MAZO_DE_EJEMPLO`: diez palabras de viaje en inglés, cada una con su traducción, su pronunciación y su foto.
+- `ARTICULO` y `sinArticulo`: la expresión regular que quita el artículo del principio, en varios idiomas. «the beach» se busca y se ordena como «beach», y «l'école» como «école». Las banderas: `i` para que valga «The» con mayúscula, y `u` para leer el texto por caracteres Unicode ([Expresiones regulares](/biblioteca-estandar/expresiones-regulares)).
+- `estado`: todo lo que cambia mientras usas la aplicación, en un solo objeto.
+
+Y lo de siempre: los elementos, `crear`, `avisar` y `cuantas`, que da «1 tarjeta» o «3 tarjetas» con `Intl.PluralRules`. `latir` vuelve a lanzar una animación de CSS: quita la clase, fuerza un dibujo con `offsetWidth` y la pone otra vez.
+
+<Comprueba>
+
+```js
+sinArticulo("the beach")   // "beach"
+sinArticulo("l'école")     // "école"
+cuantas(1)                 // "1 tarjeta"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `l'` no lleva espacio después: va como otra alternativa del grupo, fuera de la que exige `\s+`.
+- `'theater'` no debe perder su «the»: por eso el artículo tiene que ir seguido de un espacio.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+Las fechas. Una repetición cae en un **día**, sin hora: eso es un `Temporal.PlainDate` ([Fechas: Date y Temporal](/biblioteca-estandar/fechas)). Las fechas se guardan como texto ISO, `'2026-12-01'`, por dos razones: se guardan tal cual en IndexedDB, y se pueden **comparar como texto**, porque el año va primero y los números tienen ceros a la izquierda.
+
+- `hoyISO()`: la fecha de hoy, en tu zona horaria.
+- `sumarDias(iso, dias)`: `T.PlainDate.from(iso).add({ days })`. Pasa solo de mes y de año.
+- `diasEntre(desde, hasta)`: cuántos días faltan, con `until`.
+
+Si el navegador todavía no trae Temporal (`globalThis.Temporal` es `undefined`), cada función hace lo mismo con `Date`, en UTC, como en el [Calendario](/proyectos/calendario).
+
+Para mostrarlas, dos formatos de [Intl](/biblioteca-estandar/intl): `nombreDelDia` da «miércoles, 2 de diciembre», y `enDias` usa `Intl.RelativeTimeFormat` con `numeric: 'auto'`, que dice «mañana» en lugar de «dentro de 1 día».
+
+<Comprueba>
+
+```js
+sumarDias("2026-12-30", 3)   // "2027-01-02"
+enDias(1)                    // "mañana"
+enDias(2)                    // "pasado mañana"
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={3} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+La clase `Mazo`. Sus tarjetas van en un **campo privado**, `#tarjetas` ([Campos públicos y privados](/clases/campos-privados)): desde afuera nadie puede reemplazar el array ni borrarle tarjetas.
+
+¿Y cómo se recorren, entonces? El mazo es **iterable** ([El protocolo iterable](/iteradores/protocolo-iterable)): tiene un método con la clave `Symbol.iterator`, y es un generador que entrega cada tarjeta con `yield*`. Con eso funcionan `for (const tarjeta of mazo)`, `[...mazo]` y `Array.from(mazo)`, sin exponer el array.
+
+- `get [Symbol.toStringTag]()` es otro symbol conocido ([Symbols conocidos](/metaprogramacion/symbols-conocidos)): hace que `String(mazo)` diga `[object Mazo]`.
+- `*pendientes(hoy)`: otro generador. Recorre las cajas de la 1 a la 5 y entrega las tarjetas que tocan hoy: las nuevas (`proxima: null`) y las que vencieron (`proxima <= hoy`, comparando textos ISO). No arma una lista: entrega cada una **recién cuando se la piden**.
+- `porCaja()`: cuántas tarjetas hay en cada caja, para los contadores.
+- `toJSON()`: un objeto simple con todo. Lo usa `JSON.stringify`, y el paso 4 para guardar.
+
+<Comprueba>
+
+```js
+const mazo = new Mazo(MAZO_DE_EJEMPLO);
+String(mazo)                             // "[object Mazo]"
+[...mazo].length                         // 10
+mazo.pendientes(hoyISO()).next().value   // la primera tarjeta: the beach
+mazo.tarjetas                            // undefined: es privado
+```
+
+</Comprueba>
+
+<Pistas>
+
+- El nombre del método va entre corchetes, como una propiedad calculada: `*[Symbol.iterator]() { … }`.
+- `yield* this.#tarjetas` entrega, uno por uno, los elementos de cualquier iterable.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+Guardar en IndexedDB, como en el [Calendario](/proyectos/calendario) ([Guardar datos](/navegador/guardar-datos)). Cada mazo se guarda **entero**, en un almacén `mazos` con `keyPath: 'id'`.
+
+- `abrirBase()`: abre `karaoke-de-idiomas`. La primera vez corre `onupgradeneeded`, que crea el almacén y **siembra** el mazo de ejemplo.
+- `operar(modo, pedir)`: abre una transacción y espera a que termine, envuelta en una promesa.
+- `leerMazos()` y `guardarMazo(mazo)`.
+
+Un detalle: `guardarMazo` guarda `mazo.toJSON()`, y no `mazo`. IndexedDB copia lo que le das con **structuredClone**, que copia las propiedades de un objeto pero no su clase, y **no ve los campos privados**: el mazo se guardaría sin tarjetas.
+
+<Comprueba>
+
+```js
+base = await abrirBase();
+await leerMazos()   // [{ id: "ingles-de-viaje", nombre: "Inglés de viaje", tarjetas: [10 tarjetas] }]
+```
+
+En las herramientas de desarrollo, en **Application › IndexedDB › karaoke-de-idiomas**, aparece el mazo.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={5} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+La sesión de repaso, con un **generador** que recibe respuestas (lo viste en «Lo nuevo de este proyecto»).
+
+`repaso(fuente)` arma una cola con las tarjetas de `fuente`. Puede ser cualquier iterable: `mazo.pendientes(hoy)` o el mazo entero. En cada vuelta:
+
+1. saca la primera de la cola y la entrega con `yield`, junto con su número y el total;
+2. se queda en pausa hasta que le contestan: `const sabia = yield …`;
+3. si la sabías, la tarjeta **sube una caja**. Si no, vuelve a la caja 1 y **al final de la cola**: te la va a preguntar otra vez en esta misma sesión.
+
+Una tarjeta que fallaste y después aciertas no sube: se queda en la caja 1 hasta mañana. Para eso, el `Set` `falladas`. Cuando la cola se vacía, `return` devuelve el resumen.
+
+`mover(tarjeta, caja)` pone la tarjeta en su caja (como mucho, la 5) y calcula cuándo vuelve: hoy más los días de su caja.
+
+Y el arranque:
+
+- `empezar()` crea el generador y pide la primera tarjeta con `siguiente()`.
+- `siguiente(sabia)` le pasa la respuesta al generador con `next(sabia)`. El primer `next()` va sin respuesta: todavía no hay ninguna pregunta esperando.
+- `elegirMazo(id)` y `arrancar()`: leen los mazos de la base, eligen el último que usaste (guardado en localStorage) y empiezan.
+
+<Comprueba>
+
+Todavía no se ve nada: la tarjeta se pinta en el paso 6. En la consola:
+
+```js
+estado.actual.palabra   // "the beach"
+siguiente(true);
+estado.actual.palabra   // "the market"
+[...estado.mazo][0].caja   // 2: the beach subió de caja
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `const cola = [...fuente]` funciona igual con el mazo que con el generador de `pendientes`: los dos son iterables.
+- El número de la tarjeta es `total - cola.length`, después de sacarla de la cola.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+La tarjeta en pantalla.
+
+`mostrar({ tarjeta, numero, total })`:
+
+- La **foto** va de fondo: se pasa al CSS en la variable `--foto`, con `url("…")`. Las tarjetas importadas no tienen foto: el fondo pasa a un degradado de neón (`sin-foto`), con un tono que sale de las letras de la palabra (`tonoDe`).
+- La **palabra** se escribe dos veces: en `#fantasma`, apagada, y en `#relleno`, con el degradado. `--largo` le dice al CSS cuántas letras tiene, para que entre en una línea.
+- Empieza **oculta** (`data-estado="oculta"`): borrosa. Y con `aria-hidden`, para que un lector de pantalla no te diga la respuesta.
+- El **progreso**: «Tarjeta 1 de 10 · caja 1».
+
+`revelar()` la deja a la vista, y `ponerAvance(x)` la pinta hasta `x`: el CSS recorta `#relleno` con `clip-path` según `--avance`.
+
+`pintarCajas()` pone el contador de cada caja y marca la de la tarjeta actual. `pintarSelector()` llena el `<select>` con los mazos, y al cambiarlo se elige otro.
+
+<Comprueba>
+
+Recarga: aparece la playa de fondo, «¿Cómo se dice la playa?» y la palabra borrosa. En la consola, `revelar()` la deja a la vista, y `ponerAvance(0.5)` pinta la mitad.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={7} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+«La sabía» y «No la sabía». `responder(sabia)`:
+
+1. **ocupa** la aplicación: desactiva los botones, para que un doble clic no conteste dos veces;
+2. revela la palabra, pintada entera, y si la sabías suma 50 puntos;
+3. espera un momento (`estado.pausa`) para que veas la respuesta;
+4. le pasa la respuesta al generador con `siguiente(sabia)`, que mueve la tarjeta y muestra la próxima;
+5. hace latir la caja a la que fue la tarjeta, y **guarda** el mazo en IndexedDB.
+
+<Comprueba>
+
+«La sabía»: la palabra se pinta, suman los puntos y pasa a la siguiente. La caja 2 ahora dice 1. «No la sabía»: debajo dice que era «the market», y esa tarjeta vuelve al final de la ronda. Recarga: las cajas siguen como las dejaste, porque se guardaron.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={8} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+Escuchar la palabra, **como en un karaoke**.
+
+`vozPara(idioma)` elige la voz: primero una del mismo idioma y país (`en-US`); si no hay, cualquiera del idioma (`en-GB`). Las voces se cargan con `getVoices()` y otra vez con `voiceschanged`, porque llegan tarde.
+
+`hablar(texto)` devuelve una promesa que se cumple cuando la voz termina. Mientras suena, la palabra se pinta:
+
+- un `requestAnimationFrame` sube `--avance` con el tiempo, según lo que calculamos que dura la frase (hasta el 95 %);
+- si la voz manda el evento **`boundary`**, que dice en qué letra empieza la palabra que está diciendo, el avance salta ahí;
+- al terminar (`end`), la palabra queda pintada entera.
+
+Algunos navegadores no tienen voces, o nunca avisan que terminaron: un `setTimeout` de tope cumple la promesa igual. Y si no existe `speechSynthesis`, el botón «Escuchar» se esconde.
+
+Ahora `responder` también dice la palabra en voz alta, y «Escuchar» la revela y la dice.
+
+<Comprueba>
+
+«Escuchar»: la voz dice «the beach» y la palabra se pinta de izquierda a derecha. En la consola, `voces.length` dice cuántas voces tienes y `vozPara("en-US")` cuál se usa.
+
+</Comprueba>
+
+<Pistas>
+
+- Si no se oye nada, revisa el volumen y que tu sistema tenga una voz en inglés.
+- `sintesis.cancel()` antes de hablar corta lo que estuviera diciendo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+«Cantarla»: el navegador te escucha.
+
+`escucharVoz(idioma)` envuelve `SpeechRecognition` en una promesa: se cumple en `end` con las alternativas que oyó (cada una con su texto y su confianza), y falla en `error` con el código del error.
+
+¿Dijiste la palabra? `coincide(oido, palabra, idioma)` lo responde:
+
+- separa los dos textos en palabras, en minúsculas, con `/[\p{L}\p{N}]+/gu`: letras y números de cualquier idioma, así que «L'École» da `['l', 'école']`;
+- busca las palabras de la tarjeta, **sin el artículo** y seguidas, dentro de lo que oyó;
+- las compara con **`Intl.Collator`** y `sensitivity: 'base'`, que ignora mayúsculas y tildes: si el reconocimiento escribe «ete», vale por «été».
+
+Un `Collator` se crea una vez por idioma y se guarda en un `Map`: crearlo cuesta más que usarlo.
+
+Si acierta alguna alternativa, `responder(true)` con los **puntos de la confianza**: 0,98 da 98 puntos (como mínimo, 60). Si no, dice qué escuchó y puedes probar otra vez.
+
+El **plan B**: si el navegador no trae `SpeechRecognition`, o falla con un error que no se arregla probando otra vez (sin permiso, sin micrófono, sin internet), `sinMicro()` esconde «Cantarla» y pone al frente «La sabía» y «No la sabía», con el motivo.
+
+<Comprueba>
+
+En Chrome o Edge: «Cantarla», permite el micrófono y di «the beach». En Firefox: «Cantarla» no aparece, y los botones de abajo se ven más grandes. En la consola:
+
+```js
+coincide("I went to the Beach", "the beach", "en-US")   // true
+coincide("the bitch", "the beach", "en-US")             // false
+coincide("ete", "l'été", "fr-FR")                       // true
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `evento.results[0]` es la primera frase que oyó, y es como un array de alternativas: `Array.from` lo convierte.
+- `onend` llega también después de un error. Como la promesa ya falló, cumplirla después no cambia nada.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+El final de la sesión. Cuando el generador termina, `siguiente` recibe su `return` y llama a `terminar({ total, acertadas })`: esconde la tarjeta, muestra el resumen y cuándo vuelve la próxima.
+
+`proximoRepaso(mazo)` busca la fecha más cercana **sin pasar por un array**: el iterador del mazo tiene los métodos de los iteradores de ES2025 ([Iterator helpers](/iteradores/iterator-helpers)), así que se encadenan `map`, `filter` y `reduce`, y cada tarjeta pasa por todos de una vez. Funciona porque el iterador que devuelve un generador hereda de `Iterator.prototype`.
+
+Dos botones:
+
+- **«Repasar todo igual»**: `empezar(true)`, con todas las tarjetas.
+- **«Adelantar un día»**: suma un día a `estado.adelanto`, que `hoyISO()` le agrega a la fecha. Así ves volver las tarjetas sin esperar a mañana. Se guarda en localStorage, y el progreso lo dice: «+1 día».
+
+<Comprueba>
+
+Contesta todas: «¡Listo por hoy!», cuántas acertaste a la primera y cuántas vuelven mañana. «Adelantar un día»: vuelven las de la caja 1. Adelanta otro: vuelven también las de la caja 2.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={11} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+La lista de palabras, en un `<dialog>`, en **orden de diccionario**.
+
+`sort()` sin comparador ordena por el código Unicode de cada letra: «Écouter» quedaría después de la z. **`Intl.Collator`** compara como un diccionario del idioma del mazo ([Intl](/biblioteca-estandar/intl)):
+
+- las tildes no cambian el lugar de una palabra: «école» va con las de la e;
+- con `numeric: true`, «lección 2» va antes que «lección 10».
+
+Se ordena sin el artículo, con `sinArticulo`: si no, todas las palabras en inglés irían juntas en la t de «the». La columna «Vuelve» dice «hoy», «mañana» o «dentro de 4 días».
+
+«Empezar este mazo de cero» devuelve todas sus tarjetas a la caja 1, después de confirmar.
+
+<Comprueba>
+
+«Palabras»: de «the beach» a «the taxi», con su caja y cuándo vuelve cada una.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={12} proyecto="14-tarjetas-de-idiomas" slug="tarjetas-de-idiomas">
+
+Importar un mazo desde un archivo CSV ([Archivos](/navegador/archivos)).
+
+Un CSV es texto: una tarjeta por línea, con los campos separados por comas. Excel en español los separa con **punto y coma**: si la primera línea tiene `;` y no `,`, ese es el separador. Un campo **entre comillas** puede tener comas adentro, y dos comillas seguidas (`""`) son una comilla.
+
+`campos(linea, separador)` encuentra cada campo con una expresión regular, que se arma con `new RegExp` para meterle el separador:
+
+- `(?:^|,)`: el campo empieza al principio de la línea o después de una coma;
+- `"((?:[^"]|"")*)"`: un campo entre comillas (grupo 1), con cualquier cosa menos una comilla suelta;
+- o `([^,]*)`: un campo sin comillas (grupo 2), hasta la próxima coma.
+
+`leerCSV(texto)` quita el BOM que algunos programas ponen al principio (`﻿`), separa las líneas (con `\r\n` o `\n`), salta la línea de títulos y cuenta las que no tienen palabra o traducción. Si una palabra se repite, queda la última: se guardan en un `Map` por palabra.
+
+El formulario: el archivo se lee con `await archivo.text()`. El nombre del mazo sale del nombre del archivo, y el idioma, del `<select>`: es el que usan la voz, el reconocimiento y el `Collator`. El mazo nuevo se guarda y se elige.
+
+<Comprueba>
+
+«Importar CSV» con `datos/frances.csv` e idioma Francés: aparece «Frances · 12 tarjetas» en el selector, con fondos de neón. Escucha «le château» y mira la lista: «Écouter» va entre «l'école» y «l'été».
+
+</Comprueba>
+
+<Pistas>
+
+- `linea.matchAll(regex)` necesita la bandera `g`, y da un resultado por campo: `m[1]` si venía entre comillas y `m[2]` si no.
+- Para probar el punto y coma, guarda el CSV desde una hoja de cálculo en español.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A hacer un objeto **iterable** con un generador en `[Symbol.iterator]`, y a usar `Symbol.toStringTag`.
+- Un **generador que recibe respuestas** con `next(valor)` y entrega un resumen con `return`.
+- Los **métodos de los iteradores**: `map`, `filter` y `reduce` sin pasar por un array.
+- Por qué IndexedDB no guarda los **campos privados**, y cómo resolverlo con `toJSON()`.
+- La **repetición espaciada** de Leitner, con fechas de `Temporal.PlainDate` e `Intl.RelativeTimeFormat`.
+- A hacer hablar al navegador con **`speechSynthesis`**, y a pintar la palabra con el evento `boundary`.
+- A escuchar con **`SpeechRecognition`**, y a tener un plan B cuando no está.
+- A comparar y ordenar texto con **`Intl.Collator`**.
+- A leer un **CSV** con una expresión regular hecha con `new RegExp`.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Al revés.** Que la aplicación diga la palabra en el otro idioma y tú escribas o digas la traducción.
+- **La pista cuesta.** Si escuchaste la palabra antes de contestar, la tarjeta cuenta como acertada pero no sube de caja.
+- **Exportar el avance.** Un CSV con la caja y la próxima fecha de cada tarjeta, para pasar el mazo a otro navegador.
