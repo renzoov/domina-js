@@ -75,7 +75,7 @@ Los datos fijos del viaje:
 
 Los formatos de Intl ([Intl](/biblioteca-estandar/intl)): `dinero(monto, moneda)` usa un `Intl.NumberFormat` por moneda (guardados en un `Map`, para no crearlos cada vez), con `currencyDisplay: 'narrowSymbol'` para que el euro sea `€` y no `EUR`. Dos formatos de porcentaje y `diaYMes(iso)`, que da `'10 mar'`.
 
-Después, los elementos, `crear` (la de los proyectos anteriores), `plural` y `anunciar`.
+Después, los elementos, `crear` (la de los proyectos anteriores), `plural` y `anunciar`. Y `fotoDe(gasto)`: la foto del gasto o, si no tiene, la de su categoría (`fotos/categoria-comida.jpg`, `fotos/categoria-paseos.jpg`…). Así ningún gasto queda sin imagen.
 
 <Comprueba>
 
@@ -293,7 +293,7 @@ Los sellos ([Cambiar sin mutar](/colecciones/cambiar-sin-mutar)). `ORDENES` tien
 
 `visibles()` devuelve los gastos ordenados con **`toSorted`**, que ordena una copia. `sort()` cambiaría el array del estado: el Proxy avisaría y todos los efectos que leen los gastos volverían a correr, incluso el que guarda.
 
-`crearSello(gasto, i, exceso)` copia la plantilla: la foto (o la inicial sobre el color de la categoría), un código como `HG0310` (las iniciales y la fecha), la categoría y el día, el concepto, el monto original con su moneda y lo que vale en soles. El gasto más grande de una categoría pasada lleva el sello rojo **EXCEDE**.
+`crearSello(gasto, i, exceso)` copia la plantilla: la foto (con `fotoDe`, así un gasto sin foto propia lleva la de su categoría), un código como `HG0310` (las iniciales y la fecha), la categoría y el día, el concepto, el monto original con su moneda y lo que vale en soles. El gasto más grande de una categoría pasada lleva el sello rojo **EXCEDE**.
 
 `pintarSellos()` es un efecto (solo pinta si la vista es el billete). El `<select>` del orden cambia `estado.orden`, y nada más: el efecto lo leyó, así que se entera solo.
 
@@ -382,22 +382,32 @@ El formulario, en un `<dialog>` ([Diálogos](/navegador/dialogos-y-popovers)), e
 
 `abrirFormulario(gasto)` llena los campos (o los deja listos para uno nuevo, con la fecha y la moneda del último gasto) y abre con `showModal()`. La fecha se escribe como **día/mes/año**: `aDiaMesAño` y `deDiaMesAño` van y vuelven, las barras se ponen solas al escribir y el botón del calendario abre el selector del navegador con `showPicker()`, como en el proyecto 9. Mientras escribes el monto, «≈ S/ 70.07» dice cuánto es en soles.
 
+La **foto** es opcional. La vista previa muestra la que elegiste o, si no hay, la de la categoría marcada (cambia sola al tocar otra categoría). Una foto del teléfono pesa varios megas y localStorage guarda unos 5 MB en total, así que `fotoAchicada(archivo)` la achica antes de guardarla ([Canvas](/navegador/canvas-y-svg)):
+
+1. `createImageBitmap(archivo)` la decodifica;
+2. se dibuja en un `<canvas>` de 480 píxeles de ancho como máximo, con `drawImage`;
+3. `toDataURL('image/jpeg', 0.8)` la devuelve como **texto**, que se guarda en el gasto como cualquier otro dato (y entra en el historial y en localStorage).
+
+«Usar la de la categoría» la quita.
+
 Al cerrar con «Guardar», `guardarFormulario()` llama a `recordar()` y después:
 
-- si edita, `Object.assign(editando, cambios)`: cinco escrituras, **un solo redibujo**;
+- si edita, `Object.assign(editando, cambios)`: seis escrituras, **un solo redibujo**;
 - si es nuevo, `estado.gastos.push(prepararGasto({...}))`.
 
 `eliminar(gasto)` recuerda y deja los demás con `filter`. Un clic en cualquier sello (o fila del metro) abre el formulario: delegación en `document`, con `closest('[data-gasto]')`.
 
 <Comprueba>
 
-Toca un sello, cambia el monto y guarda: el total, el anillo, las categorías y el sello cambian juntos. En la consola, `redibujos` dice cuántas veces corrieron los efectos: subió de a uno por efecto, no por campo. Deshacer lo devuelve.
+Agrega un gasto de Transporte sin foto: su sello lleva el ala del avión. Edítalo, elige una foto tuya y guarda: el sello la muestra, y sigue ahí al recargar. Toca otro sello, cambia el monto y guarda: el total, el anillo, las categorías y el sello cambian juntos. En la consola, `redibujos` dice cuántas veces corrieron los efectos: subió de a uno por efecto, no por campo. Deshacer lo devuelve.
 
 </Comprueba>
 
 <Pistas>
 
 - `editando` es un gasto **del estado** (un Proxy): `Object.assign` escribe a través del Proxy, y por eso avisa.
+- Un data URL de una foto de 480 píxeles en JPEG pesa unos 30 o 40 KB: caben muchos en localStorage. La foto original, de 4 MB, no.
+- Vacía el `<input type="file">` después de leerlo: si no, elegir la misma foto otra vez no dispara `change`.
 
 </Pistas>
 
@@ -414,7 +424,7 @@ La vista Metro: los mismos datos, otro dibujo. Como todo sale del estado, agrega
 - cada categoría es una **línea** horizontal y cada gasto una **estación** en su día, con el nombre inclinado. Si dos gastos son del mismo día, el segundo se corre un poco;
 - la línea que pasó su tope sigue con un tramo rojo que parpadea y «+S/ 81.70»;
 - si se filtra una sola categoría, las demás se apagan y un **tren** recorre la suya (`<animateMotion>`);
-- abajo, la leyenda (cada fila es un botón que filtra) y el aviso de la línea «fuera de servicio», con la foto de su gasto más grande.
+- abajo, la leyenda (cada fila es un botón que filtra) y el aviso de la línea «fuera de servicio», con la foto de su gasto más grande (con `fotoDe`, como en los sellos y en la lista).
 
 `pintarTabla()` es la lista de la derecha, y `pintarPanelMetro` (lo llama `pintarResumen`) escribe el total y el progreso del panel.
 
@@ -471,6 +481,7 @@ Exporta, abre el archivo con el bloc de notas y mira las comillas de «Metro de 
 - `formatToParts` y `RelativeTimeFormat` de Intl.
 - Gráficos en SVG desde los datos: un anillo de ondas y un plano de metro.
 - Escribir y leer CSV, comillas incluidas.
+- Achicar una foto con `createImageBitmap` y un `<canvas>` para guardarla como texto.
 
 ## Llévalo más lejos
 
