@@ -46,6 +46,10 @@ const ABRIR_MODULOS = `Este proyecto usa módulos (import y export), y el navega
 \`index.html\` con doble clic. Ábrelo con un servidor local: en VS Code, instala la extensión
 Live Server, haz clic derecho en \`index.html\` y elige «Open with Live Server».`;
 
+const ABRIR_SW = `Puedes abrir \`index.html\` con doble clic, pero el Service Worker (que lo hace funcionar sin conexión
+y lo deja instalar) solo trabaja servido por http. Para probarlo, en VS Code instala la extensión
+Live Server, haz clic derecho en \`index.html\` y elige «Open with Live Server».`;
+
 const LEEME_INICIAL = (titulo, slug, carpeta, archivo, modulos) => `# ${titulo}: el punto de partida
 
 El HTML y el CSS ya están hechos. Tú escribes el JavaScript en \`${archivo}\`, paso a paso,
@@ -55,11 +59,13 @@ Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/
 
 Cada paso tiene su lugar en \`${archivo}\`, entre \`// PASO n\` y \`// FIN PASO n\`.
 
-${modulos ? ABRIR_MODULOS : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 
 /** ¿La página carga sus scripts como módulos? Entonces necesita servirse por http */
 const usaModulos = (dirFinal) => /type="module"/.test(readFileSync(join(dirFinal, 'index.html'), 'utf8'));
+/** ¿Hay que servirla por http? Con módulos, o con un Service Worker (sw.js), que tampoco funciona con file:// */
+const necesitaServidor = (dirFinal) => (usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : null);
 
 async function inicial(carpeta) {
   const base = join(PROYECTOS, carpeta);
@@ -71,7 +77,7 @@ async function inicial(carpeta) {
   const an = analizar(readFileSync(join(final, archivo), 'utf8'));
   writeFileSync(join(destino, archivo), archivoEnPaso(an, 0));
   const titulo = readFileSync(join(base, 'README.md'), 'utf8').match(/^# \d+\. (.+)$/m)?.[1] ?? carpeta;
-  writeFileSync(join(destino, 'LEEME.md'), LEEME_INICIAL(titulo, slugDe(carpeta), carpeta, archivo, usaModulos(final)));
+  writeFileSync(join(destino, 'LEEME.md'), LEEME_INICIAL(titulo, slugDe(carpeta), carpeta, archivo, necesitaServidor(final)));
   console.log(`${carpeta}: inicial/ armado (${an.bloques.length} pasos)`);
 }
 
@@ -89,7 +95,7 @@ async function verificar(carpeta, pw) {
   const base = join(PROYECTOS, carpeta);
   const archivo = await archivoDePasos(join(base, 'final'));
   const an = analizar(readFileSync(join(base, 'final', archivo), 'utf8'));
-  const modulos = usaModulos(join(base, 'final'));
+  const modulos = necesitaServidor(join(base, 'final'));
   const { pruebas } = await import(pathToFileURL(join(base, 'pruebas.mjs')).href);
   const total = an.bloques.length;
   const fallas = [];
@@ -138,11 +144,13 @@ async function verificar(carpeta, pw) {
 }
 
 /** Un servidor de archivos mínimo en un puerto libre, para las páginas con módulos */
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 function servir(dir) {
   const servidor = createServer((pedido, respuesta) => {
-    const ruta = join(dir, decodeURIComponent(new URL(pedido.url, 'http://x').pathname));
-    if (!ruta.startsWith(dir) || !existsSync(ruta) || statSync(ruta).isDirectory()) return respuesta.writeHead(404).end();
+    let ruta = join(dir, decodeURIComponent(new URL(pedido.url, 'http://x').pathname));
+    // una carpeta se contesta con su index.html, como cualquier servidor (lo pide el Service Worker con './')
+    if (existsSync(ruta) && statSync(ruta).isDirectory()) ruta = join(ruta, 'index.html');
+    if (!ruta.startsWith(dir) || !existsSync(ruta)) return respuesta.writeHead(404).end();
     const punto = ruta.lastIndexOf('.');
     respuesta.writeHead(200, { 'Content-Type': TIPOS[ruta.slice(punto)] ?? 'application/octet-stream' });
     respuesta.end(readFileSync(ruta));

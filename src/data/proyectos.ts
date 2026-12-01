@@ -89,7 +89,7 @@ export const proyectos: Proyecto[] = [
   { numero: 15, slug: 'recetario', titulo: 'Recetario en modo cocina', nivel: 'intermedio', tamano: 'ancho', publicado: true,
     resumen: 'Recetas que escalan las porciones, con temporizadores por paso y la pantalla siempre encendida.',
     temas: ['Promesas', 'Wake Lock', 'Voz'] },
-  { numero: 16, slug: 'bitacora-gps', titulo: 'Bitácora de paseos con GPS', nivel: 'intermedio', tamano: 'ancho',
+  { numero: 16, slug: 'bitacora-gps', titulo: 'Bitácora de paseos con GPS', nivel: 'intermedio', tamano: 'ancho', publicado: true,
     resumen: 'Registra un paseo y dibuja el recorrido sin librerías de mapas. Funciona sin conexión.',
     temas: ['Geolocalización', 'SVG', 'Service Worker'] },
 

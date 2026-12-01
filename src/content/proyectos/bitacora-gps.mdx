@@ -1,0 +1,348 @@
+---
+slug: bitacora-gps
+carpeta: 16-bitacora-gps
+horas: 6
+intro: 'Graba un paseo con el GPS y míralo dibujado, <b>sin librerías de mapas</b>. Cada paseo compite contra uno anterior, <b>tu fantasma</b>: su recorrido avanza punteado junto al tuyo, y un aviso dice si vas adelante o atrás. Al terminar comparas cada kilómetro y exportas el paseo a GPX. La pantalla queda encendida mientras grabas, y la app se <b>instala y funciona sin conexión</b>. Para probarla sin salir a caminar, trae un paseo de ejemplo que se reproduce solo. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 12 pasos.'
+lecciones: [navegador/apis-del-dispositivo, navegador/canvas-y-svg, navegador/observers, biblioteca-estandar/intl, biblioteca-estandar/fechas, navegador/guardar-datos, metaprogramacion/template-tags, navegador/service-workers]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### La distancia sobre una esfera
+
+El GPS da latitud y longitud, en grados. Para saber cuánto caminaste entre dos puntos no sirve restar: la Tierra es (casi) una esfera, y la distancia va por el arco de un círculo. La **fórmula de Haversine** la calcula:
+
+```js
+const R = 6_371_000; // el radio de la Tierra, en metros
+const rad = (g) => (g * Math.PI) / 180;
+
+function distanciaEntre(a, b) {
+  const dLat = rad(b.lat - a.lat);
+  const dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+distanciaEntre({ lat: 0, lon: 0 }, { lat: 1, lon: 0 }); // 111195 m: un grado de latitud
+```
+
+### Interpolar: lo que pasa entre dos puntos
+
+El fantasma es un paseo guardado: una lista de puntos, cada uno con cuántos metros llevaba y en qué segundo. Para saber si vas adelante, la pregunta es: «¿cuánto tardó el fantasma en llegar a los 1000 m que llevo yo?». Casi nunca hay un punto justo en los 1000 m, pero sí uno antes y otro después. Entre los dos se **interpola**: si el 1000 cae a un tercio del camino entre los metros 990 y 1020, el tiempo también está a un tercio entre los dos tiempos.
+
+```js
+// a: 990 m a los 755 s · b: 1020 m a los 778 s
+const fraccion = (1000 - 990) / (1020 - 990); // 1/3
+const t = 755 + fraccion * (778 - 755);        // 762,7 s
+```
+
+### Un Service Worker
+
+Un **Service Worker** es un script que el navegador corre aparte de la página, y que se pone en el medio de cada pedido que ella hace. Puede contestarlo desde una caché, así que la app abre aunque no haya conexión ([Service Workers](/navegador/service-workers)). Junto con un **manifest** (un JSON con el nombre y los íconos), el navegador ofrece **instalarla** como una app más del teléfono.
+
+Hay una condición: solo funciona en páginas seguras, servidas por `https` o desde `localhost`. Con doble clic (`file://`) no se registra. Para el último paso, usa Live Server.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Ábrelo con Live Server** (en VS Code, clic derecho en `index.html` › «Open with Live Server»). Hasta el paso 11 también funciona con doble clic, pero así queda listo para el 12.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`. Además vienen hechos `sw.js` (el Service Worker) y `manifest.webmanifest`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae tres pantallas (`.vista`):
+
+- **Grabar**: el aviso del fantasma, un `<svg id="mapa">` vacío sobre una cuadrícula, la leyenda, las tres cifras, la señal del GPS y los botones;
+- **Resultado**: el título, otro `<svg>`, la tabla de los kilómetros y «Exportar GPX»;
+- **Paseos**: la lista para elegir el fantasma y el botón para instalar (escondido).
+
+Abajo, la **barra de pestañas**. En el teléfono se ve una pantalla a la vez: la que tiene la clase `activa`. En una pantalla ancha, el CSS muestra las tres lado a lado y esconde las pestañas.
+
+<Nota tipo="consejo">
+El GPS de una computadora de escritorio adivina tu ubicación por el wifi, y no se mueve. Para probar sin caminar, el paso 6 agrega un **paseo de ejemplo** que se reproduce solo. Para grabar uno de verdad, abre tu proyecto en el teléfono: con Live Server, desde la dirección de tu computadora en la red de tu casa.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+Los datos y las pantallas.
+
+- `PARADAS`: por dónde pasa cada recorrido de ejemplo, como pares `[latitud, longitud]`. El malecón de Miraflores, el parque Kennedy, Punta Hermosa y el centro de Lima.
+- `EJEMPLOS`: los cuatro paseos guardados de ejemplo. `inicio` es un instante: los milisegundos desde 1970, en UTC (`Date.UTC`). `ritmos` dice cuántos segundos tardó en cada kilómetro.
+- `estado`: si está grabando o en pausa, los puntos, los paseos guardados y el fantasma. `detener` y `reloj` son funciones: los pasos 5 y 6 las cambian según de dónde vengan los puntos.
+
+Los números van con [Intl](/biblioteca-estandar/intl) y `style: 'unit'`: `'kilometer'` da «3,8 km», `'meter'` da «6 m» y `'kilometer-per-hour'` da «4,7 km/h». Para las cifras grandes, `enKm` da solo el número, «3,8».
+
+`mostrarVista(nombre)` pone la clase `activa` en una pantalla y `aria-current="page"` en su pestaña. Un listener en la barra de pestañas atiende a las tres.
+
+Y `arrancar()`, lo primero que corre: por ahora, muestra la pantalla de Grabar. Los pasos siguientes le agregan líneas.
+
+<Comprueba>
+
+Las pestañas cambian de pantalla (en el teléfono, o achicando la ventana). En la consola:
+
+```js
+kilometros.format(3.81)   // "3,8 km"
+enKm(3812)                // "3,8"
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={2} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+El tiempo, con [Temporal](/biblioteca-estandar/fechas).
+
+- **Un instante** (cuándo empezaste) es un `Temporal.Instant`, el mismo momento en todo el mundo. Para mostrarlo se pasa a tu zona horaria con `toZonedDateTimeISO(zona)`, y `toLocaleString` lo escribe en español: `dia(ms)` da «sáb, 28 nov» y `diaLargo(ms)`, «sábado 28 de noviembre».
+- **Una duración** es un `Temporal.Duration`. `Duration.from({ milliseconds })` guarda los milisegundos, y `round({ largestUnit: 'hour' })` los reparte en horas, minutos y segundos. Con eso, `reloj(ms)` escribe «48:12», o «1:04:12» si pasa de una hora.
+- `ritmo(msPorKm)` usa `reloj`, porque el ritmo es un tiempo: cuánto tardas en un kilómetro. Si no hay número (todavía no caminaste), da «–».
+
+Sin Temporal, cada función hace lo mismo con `Date` y un poco de aritmética.
+
+<Comprueba>
+
+```js
+reloj(2892000)          // "48:12"
+reloj(3852000)          // "1:04:12"
+diaLargo(Date.UTC(2026, 10, 28, 22, 10))   // "sábado 28 de noviembre"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `roundingMode: 'floor'` en el `round`: a los 59,6 segundos todavía no se cumplió el minuto.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+La distancia, con la fórmula de Haversine que viste en «Lo nuevo». Las funciones trigonométricas de `Math` trabajan en **radianes**: `radianes(g)` convierte.
+
+`acumulados(puntos)` devuelve cuántos metros llevaba el paseo en cada punto: `[0, 10, 21, …]`. El último es la distancia total. Los pasos 9 y 10 la usan para interpolar.
+
+<Comprueba>
+
+```js
+distanciaEntre({ lat: -12.1258, lon: -77.0365 }, { lat: -12.1197, lon: -77.0417 })
+// ≈ 885 m: del parque del Amor al faro de La Marina
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={4} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+El recorrido, en [SVG](/navegador/canvas-y-svg), sin mapas.
+
+**`proyectar(lineas, ancho, alto)`** convierte latitudes y longitudes en coordenadas de pantalla:
+
+- la longitud se multiplica por el **coseno de la latitud**: un grado de longitud mide 111 km en el ecuador y cada vez menos hacia los polos. Sin esto, el recorrido saldría estirado de lado;
+- la latitud va con el signo cambiado, porque en la pantalla la *y* crece hacia abajo y el norte tiene que quedar arriba;
+- después busca los bordes de todos los puntos y calcula **una sola escala** para que todo entre con un margen. Una sola, para tu línea y la del fantasma: así se pueden comparar.
+
+`dibujar(svg, yo, fantasma, marca)` pone el `viewBox` del tamaño real del SVG y dibuja los `<path>` y los puntos. El fantasma va encima y punteado: si caminan por el mismo lugar, se ven los dos.
+
+Un **`ResizeObserver`** ([Observers](/navegador/observers)) vuelve a dibujar cuando el SVG cambia de tamaño: al girar el teléfono, o cuando una pantalla escondida aparece. Por eso `dibujar` no hace nada si el SVG mide 0: lo hará el observador cuando se vea.
+
+<Comprueba>
+
+```js
+estado.puntos = PARADAS.malecon.map(([lat, lon]) => ({ lat, lon }));
+pintarMapa();   // aparece el malecón en amarillo
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `Math.min(...lista)` acepta los valores sueltos, no el array: por eso el spread.
+- Para que el dibujo quede centrado, sobra espacio en una dirección: repártelo a los dos lados (`dx` y `dy`).
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+Grabar, con `watchPosition` ([APIs del dispositivo](/navegador/apis-del-dispositivo)). `navigator.geolocation.watchPosition(recibir, errorGps, opciones)` le pide al GPS una posición cada vez que te mueves, hasta que llames a `clearWatch(id)`. Con `enableHighAccuracy: true`, usa el GPS de verdad y no solo el wifi.
+
+- `iniciarGrabacion(detener, reloj)` deja todo en cero y guarda **cómo detener** la fuente de los puntos. Para el GPS, es `clearWatch`.
+- `recibir(posicion)` lee latitud, longitud y **precisión** (en metros). Ignora los puntos con mucho error y los que casi no se movieron del anterior: parado, el GPS «baila» unos metros y sumaría distancia que no caminaste. El tiempo del punto sale de `posicion.timestamp`, el momento en que el GPS lo midió.
+- `tiempoActivo()` descuenta las pausas. `pausar()` anota cuándo empezó la pausa y, al seguir, suma cuánto duró.
+- `terminar()` apaga el GPS y arma el paseo, con su nombre («Paseo del martes 1 de diciembre»), su distancia y su duración.
+- Si no das permiso (el error con código 1), la grabación se cancela con un aviso.
+
+Un `setInterval` repinta las cifras cada medio segundo: el tiempo corre aunque no llegue un punto nuevo.
+
+<Comprueba>
+
+«Empezar»: el navegador pide permiso para tu ubicación. En el escritorio aparece un punto, que no se mueve. «Pausar», «Seguir», «Terminar».
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={6} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+El paseo de ejemplo, para probar sin salir a caminar.
+
+**`trazar(paradas, ritmos)`** arma un recorrido: entre cada par de paradas pone un punto cada 10 m, y a cada punto le suma tiempo según el ritmo del kilómetro en que cae. Metros por segundos-por-km da milisegundos: 10 m a 740 s/km son 7400 ms.
+
+**`simular(velocidad)`** lo reproduce con un **reloj falso** que corre 30 veces más rápido. Cada décima de segundo le pasa a `recibir` los puntos cuya hora ya llegó, con su `timestamp`, como si vinieran del GPS. `recibir` no sabe la diferencia: por eso el paso 5 dejó el reloj y la forma de detener en el estado. Al llegar al último punto, termina solo.
+
+<Comprueba>
+
+«Probar con un paseo de ejemplo»: en un minuto y medio caminas 3,8 km por el malecón.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={7} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+La pantalla siempre encendida, con Wake Lock, como en el [proyecto 15](/proyectos/recetario). Aquí es más importante: en el navegador, **el GPS solo trabaja mientras la página está a la vista**. Si la pantalla se apaga, el paseo deja de grabarse.
+
+Mientras grabas se pide el candado, y al terminar se suelta. Si cambias de pestaña el sistema lo suelta solo, y al volver (`visibilitychange`) se pide otra vez.
+
+<Comprueba>
+
+Graba un paseo de ejemplo: abajo dice «Pantalla encendida». Al terminar, «La pantalla puede apagarse».
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={8} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+Guardar los paseos en IndexedDB ([Guardar datos](/navegador/guardar-datos)), como en el [proyecto 9](/proyectos/calendario). El almacén `paseos` guarda cada paseo entero, con todos sus puntos; la primera vez se siembran los cuatro ejemplos, armados con `trazar`.
+
+El navegador puede borrar los datos de un sitio si se queda sin espacio. **`navigator.storage.persist()`** le pide que no lo haga con los tuyos. Algunos navegadores lo conceden solos, otros solo si instalaste la app: el texto bajo la lista dice qué pasó.
+
+En la lista, cada paseo lleva su foto o, si no tiene (los que grabas tú), su **recorrido en miniatura**: el mismo `proyectar` del paso 4, en un SVG de 64 × 52.
+
+<Comprueba>
+
+En Paseos aparecen los cuatro ejemplos. Graba el de ejemplo y recarga: tu paseo sigue ahí, arriba, con su miniatura. En las herramientas de desarrollo, **Application › IndexedDB › bitacora-de-paseos**.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={9} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+El fantasma.
+
+**`tiempoEn(paseo, distancia)`** busca entre qué dos puntos del paseo cae esa distancia y **interpola** el tiempo, como viste en «Lo nuevo». Si el paseo nunca llegó tan lejos, da `null`. Las distancias acumuladas se calculan una sola vez por paseo y se guardan en un `WeakMap`: cuando el paseo ya no se usa, el `WeakMap` no lo retiene.
+
+**`pintarAviso`** compara: si el fantasma tardó más que tú en llegar a la distancia que llevas, vas adelante. El aviso cambia de color con `data-estado`.
+
+**`puntoDelFantasma(t)`** busca dónde estaba el fantasma en el mismo minuto de su paseo, para dibujar su punto.
+
+En la lista, cada paseo es un radio: al elegir uno, es el fantasma del próximo paseo, y se recuerda en localStorage.
+
+<Comprueba>
+
+Graba el paseo de ejemplo: el fantasma es tu paseo del sábado por el mismo malecón. Empiezas adelante (amarillo), en el km 2 el fantasma te pasa y el aviso se pone celeste, «Vas 20 s atrás», y en el último tramo lo alcanzas.
+
+</Comprueba>
+
+<Pistas>
+
+- `findIndex` da el primer punto que ya pasó esa distancia. El anterior es el otro extremo para interpolar.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+El resultado.
+
+**`parciales(paseo)`** calcula cuánto tardaste en cada kilómetro con `tiempoEn`: el km 2 es el tiempo hasta los 2000 m menos el tiempo hasta los 1000 m. El último tramo, incompleto, va hasta el último punto.
+
+**`comparar(paseo, fantasma)`** decide quién ganó, midiendo los dos en la distancia del más corto.
+
+Al terminar, `mostrarResultado` lleva a la pantalla de Resultado: el título, la tabla con tus kilómetros al lado de los del fantasma (el más rápido de cada fila, en amarillo) y los dos recorridos dibujados.
+
+<Comprueba>
+
+Termina el paseo de ejemplo: «¡Le ganaste!», por unos segundos, y la tabla de los cuatro tramos: perdiste el 2 y el 3, pero ganaste el 1 y el último.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={11} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+Exportar a GPX, el formato de recorridos que entienden casi todas las apps: un XML con un `<trkpt>` por punto.
+
+Al armar XML con texto, lo que viene de afuera hay que **escaparlo**: un paseo llamado «Ana & Beto» rompería el archivo. La etiqueta **`xml`** es un [template tag](/metaprogramacion/template-tags): recibe las partes fijas y los valores de cada `${}` por separado, y escapa cada valor. Lo que ya es `xml` (un objeto `Xml`) no se vuelve a escapar, y un array se une. Así se arma la lista de puntos con `map`.
+
+Los tiempos van en el formato de GPX, `2026-12-01T22:03:00Z`, que es justo lo que da `Temporal.Instant.toString()`.
+
+`descargar` crea un `Blob` y lo descarga con un `<a download>`, como en los proyectos anteriores.
+
+<Comprueba>
+
+En Resultado, «Exportar GPX» descarga `paseo-del-martes-1-de-diciembre.gpx`. Ábrelo con el editor: un `<trkpt>` por punto.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={12} proyecto="16-bitacora-gps" slug="bitacora-gps">
+
+Que funcione sin conexión y se instale.
+
+**`sw.js`** ya viene hecho. Míralo: tiene tres eventos.
+
+- `install`: la primera vez, guarda todos los archivos de la app en una caché.
+- `activate`: borra las cachés de versiones viejas. Si cambias algún archivo, sube `CACHE` a `'bitacora-v2'`.
+- `fetch`: contesta cada pedido desde la caché y, si no está, lo busca en la red.
+
+Aquí solo falta **registrarlo**: `navigator.serviceWorker.register('sw.js')`, si el navegador lo tiene y la página se sirve por http.
+
+Con el **manifest** (`manifest.webmanifest`, enlazado en el HTML), el navegador ofrece instalar la app. Chrome y Edge avisan con el evento `beforeinstallprompt`: guardándolo se puede mostrar un botón propio, «Instalar en el teléfono».
+
+<Comprueba>
+
+Con Live Server: en las herramientas de desarrollo, **Application › Service workers** muestra `sw.js` activo, y **Cache storage**, los archivos. Marca **Offline** en la pestaña Network y recarga: la app abre igual.
+
+</Comprueba>
+
+<Pistas>
+
+- Si cambias `app.js` y no ves el cambio, es la caché: en **Application › Service workers**, marca **Update on reload**.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A **grabar con el GPS** con `watchPosition`, y a filtrar los puntos con poca precisión.
+- La **fórmula de Haversine** para medir distancias sobre la Tierra.
+- A **proyectar** latitudes y longitudes en un SVG, y a redibujar con `ResizeObserver`.
+- A **interpolar** para comparar dos recorridos en la misma distancia o el mismo minuto.
+- Instantes y duraciones con **Temporal**, y números con unidades con **Intl**.
+- A **reemplazar la fuente de los datos** (el GPS por un reloj falso) para probar sin moverte.
+- A mantener la **pantalla encendida** y a pedir **almacenamiento persistente**.
+- Un **template tag** que escapa XML para exportar a **GPX**.
+- Un **Service Worker** y un **manifest** para usar la app sin conexión e instalarla.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Importar un GPX.** Leer un recorrido de otra app con `DOMParser` y usarlo como fantasma.
+- **Desnivel.** El GPS también da `coords.altitude`: dibuja cuánto subiste y bajaste.
+- **Avisar en voz alta** al pasar cada kilómetro, con `speechSynthesis`: «Kilómetro 2, vas 15 segundos adelante».
