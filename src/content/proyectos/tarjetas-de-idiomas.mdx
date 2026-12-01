@@ -57,7 +57,7 @@ oido.onresult = (evento) => console.log([...evento.results[0]].map((a) => a.tran
 oido.start(); // la primera vez, el navegador pide permiso para el micrófono
 ```
 
-No está en todos los navegadores: lo traen Chrome y Edge (con el prefijo `webkit`) y Safari, pero no Firefox. Y en Chrome el audio se manda a los servidores de Google, así que necesita internet. Por eso el proyecto tiene un **plan B**: los botones «La sabía» y «No la sabía» funcionan siempre, y pasan al frente cuando el micrófono no está.
+No está en todos los navegadores: lo traen Chrome y Edge (con el prefijo `webkit`) y Safari, pero no Firefox, y Brave lo trae apagado. Y en Chrome el audio se manda a los servidores de Google, así que necesita internet. Por eso el proyecto tiene un **plan B**: los botones «La sabía» y «No la sabía» funcionan siempre, y pasan al frente cuando el micrófono no está.
 
 ## Antes de empezar
 
@@ -327,9 +327,11 @@ Si acierta alguna alternativa, `responder(true)` con los **puntos de la confianz
 
 El **plan B**: si el navegador no trae `SpeechRecognition`, o falla con un error que no se arregla probando otra vez (sin permiso, sin micrófono, sin internet), `sinMicro()` esconde «Cantarla» y pone al frente «La sabía» y «No la sabía», con el motivo.
 
+Brave es un caso aparte: trae `webkitSpeechRecognition`, pero apagado, porque usa los servidores de Google y Brave no los llama. Siempre falla. Por eso, si existe `navigator.brave` y `isBrave()` lo confirma, la aplicación pasa directo al plan B.
+
 <Comprueba>
 
-En Chrome o Edge: «Cantarla», permite el micrófono y di «the beach». En Firefox: «Cantarla» no aparece, y los botones de abajo se ven más grandes. En la consola:
+En Chrome o Edge: «Cantarla», permite el micrófono y di «the beach». En Firefox o Brave: «Cantarla» no aparece, y los botones de abajo se ven más grandes. En la consola:
 
 ```js
 coincide("I went to the Beach", "the beach", "en-US")   // true
