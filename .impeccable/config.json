@@ -470,6 +470,69 @@
         ],
         "createdAt": "2026-12-02T06:21:53.184Z",
         "reason": "Falso positivo: el gradiente repetido dibuja las guías de sangría del árbol, una por nivel; es funcional, no decoración"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "proyectos/19-boveda-de-secretos/final/index.html"
+        ],
+        "createdAt": "2026-12-02T14:47:04.239Z",
+        "reason": "model: #foto-img y #abierto-foto van dentro de contenedores hidden y el JS les pone src (foto adjunta y foto descifrada)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "fraunces",
+        "files": [
+          "proyectos/19-boveda-de-secretos/final/estilos.css"
+        ],
+        "createdAt": "2026-12-02T14:59:59.475Z",
+        "reason": "user chose: eligió el boceto «Cielo de bits» con Fraunces en la página de decisión (2-dic)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "fraunces",
+        "files": [
+          "proyectos/19-boveda-de-secretos/final/index.html"
+        ],
+        "createdAt": "2026-12-02T14:59:59.686Z",
+        "reason": "user chose: eligió el boceto «Cielo de bits» con Fraunces en la página de decisión (2-dic)"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "proyectos/19-boveda-de-secretos/final/index.html"
+        ],
+        "createdAt": "2026-12-02T14:59:59.874Z",
+        "reason": "model: el brillo es de las estrellas doradas de la constelación, que es el movimiento distintivo de la dirección elegida"
+      },
+      {
+        "rule": "overused-font",
+        "value": "fraunces",
+        "files": [
+          "proyectos/19-boveda-de-secretos/inicial/estilos.css"
+        ],
+        "createdAt": "2026-12-02T15:00:00.045Z",
+        "reason": "user chose: eligió el boceto «Cielo de bits» con Fraunces en la página de decisión (2-dic)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "fraunces",
+        "files": [
+          "proyectos/19-boveda-de-secretos/inicial/index.html"
+        ],
+        "createdAt": "2026-12-02T15:00:00.214Z",
+        "reason": "user chose: eligió el boceto «Cielo de bits» con Fraunces en la página de decisión (2-dic)"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "proyectos/19-boveda-de-secretos/inicial/index.html"
+        ],
+        "createdAt": "2026-12-02T15:00:00.389Z",
+        "reason": "model: el brillo es de las estrellas doradas de la constelación, que es el movimiento distintivo de la dirección elegida"
       }
     ]
   }

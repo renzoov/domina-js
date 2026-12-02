@@ -101,7 +101,7 @@ export const proyectos: Proyecto[] = [
   { numero: 18, slug: 'editor-markdown', titulo: 'Editor de Markdown', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'Vista previa, varios documentos y el parser escrito por ti.',
     temas: ['Regex', 'Recursión', 'XSS'] },
-  { numero: 19, slug: 'boveda-de-secretos', titulo: 'Bóveda de secretos', nivel: 'avanzado', tamano: 'chico',
+  { numero: 19, slug: 'boveda-de-secretos', titulo: 'Bóveda de secretos', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'Genera contraseñas seguras y cifra mensajes que se comparten por un enlace.',
     temas: ['Web Crypto', 'Binarios', 'URL'] },
   { numero: 20, slug: 'visor-json', titulo: 'Visor de JSON gigante', nivel: 'avanzado', tamano: 'chico', publicado: true,
