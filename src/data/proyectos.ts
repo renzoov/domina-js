@@ -107,7 +107,7 @@ export const proyectos: Proyecto[] = [
   { numero: 20, slug: 'visor-json', titulo: 'Visor de JSON gigante', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'Un árbol que aguanta 100.000 nodos, con búsqueda y la línea exacta de cada error.',
     temas: ['Generadores', 'Workers', 'Rendimiento'] },
-  { numero: 21, slug: 'grabador', titulo: 'Grabador de pantalla y cámara', nivel: 'avanzado', tamano: 'chico',
+  { numero: 21, slug: 'grabador', titulo: 'Grabador de pantalla y cámara', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'Graba la pantalla con tu cámara en un recuadro, y descarga el video.',
     temas: ['MediaRecorder', 'Canvas', 'using'] },
   { numero: 22, slug: 'editor-de-subtitulos', titulo: 'Editor de subtítulos', nivel: 'avanzado', tamano: 'destacado-der',

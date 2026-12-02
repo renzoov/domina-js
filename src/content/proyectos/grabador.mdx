@@ -1,0 +1,371 @@
+---
+slug: grabador
+carpeta: 21-grabador
+horas: 5
+intro: 'Un grabador de pantalla con forma de <b>cabina de fotos</b>. Junta tu pantalla y tu cámara en un <b>canvas</b> (tu cara va en un círculo que puedes arrastrar) y graba ese canvas con <b>MediaRecorder</b>. Antes de grabar, tres focos cuentan 3, 2, 1, y cada grabación deja una tira de cuatro fotos con su video para descargar. Para apagar la cámara y soltar todo lo que arma cada grabación, usa <b>using</b>. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 9 pasos.'
+lecciones: [navegador/audio-video-y-camara, biblioteca-estandar/using, navegador/canvas-y-svg, navegador/web-workers, asincronia/abortcontroller, navegador/arrastrar-y-soltar]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Un canvas que se graba
+
+`MediaRecorder` graba un `MediaStream`: lo que entrega una cámara, una pantalla compartida o un micrófono ([Audio, video y cámara](/navegador/audio-video-y-camara)). Pero tú quieres grabar **dos cosas juntas**: la pantalla de fondo y tu cara en un recuadro. El truco es dibujarlas en un canvas, 30 veces por segundo, y grabar el canvas:
+
+```js
+const flujo = lienzo.captureStream(30);   // un MediaStream con lo que se dibuja en el canvas
+const grabadora = new MediaRecorder(flujo);
+```
+
+`captureStream` también sirve al revés: un canvas que dibujas tú se convierte en una «cámara». Así funcionan la pantalla y la cara de ejemplo, y por eso el proyecto anda sin pedir permisos.
+
+### using: soltar sin olvidarse
+
+Una cámara encendida tiene la luz prendida hasta que **detienes sus pistas**. Si te olvidas, queda encendida. Con `using`, el lenguaje llama solo al método `[Symbol.dispose]()` del objeto **al salir del bloque**, termine bien o con un error ([Gestión explícita de recursos](/biblioteca-estandar/using)):
+
+```js
+{
+  using camara = new Fuente(flujo, 'Tu cámara');
+  // ... usarla
+}   // ← aquí se llama a camara[Symbol.dispose](): se apagan sus pistas
+```
+
+Una grabación arma varias cosas: el flujo del canvas, la grabadora, el reloj en pantalla y la tira. Para soltarlas todas juntas está `DisposableStack`: cada cosa que armas la anotas con `defer`, y al salir se desarman **en orden inverso**.
+
+### Por qué un Worker hace de reloj
+
+Para dibujar 30 veces por segundo lo normal es `requestAnimationFrame`. Pero se detiene cuando la pestaña no se ve, y eso pasa justo cuando grabas otra pestaña: el video quedaría congelado. Los timers de un [Web Worker](/navegador/web-workers) siguen corriendo, así que un Worker de una línea hace de reloj.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** No necesita servidor: la cámara y la pantalla funcionan en `file://` y en `https://`.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`. Arriba ya están `$`, `avisar` y el objeto `estado`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae tres columnas:
+
+- **a la izquierda, sobre la cortina**, qué se graba: la pantalla, la cámara (con su forma), el micrófono con las barras del nivel (`#nivel`) y el audio de la pestaña;
+- **al centro**:
+  - los focos de la cuenta regresiva (`#focos`);
+  - el lienzo (`#lienzo`, de 1280 × 720), con la etiqueta GRABANDO encima;
+  - los botones (Grabar, Pausa, Mueve tu cara) y el reloj;
+- **a la derecha**, la lista de tiras (`#lista-tiras`), vacía, y un `<dialog>` para ver una toma.
+
+<Nota tipo="consejo">
+Las fotos de ejemplo están en `ejemplos.js` escritas como **data URL**, no se leen de `fotos/`. Con doble clic (`file://`), una imagen leída de otro archivo «ensucia» el canvas donde la dibujas, y `captureStream` no deja grabar un canvas sucio. Una data URL es parte de la página misma.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="21-grabador" slug="grabador">
+
+Un reloj que no se duerme, y las fuentes de ejemplo.
+
+**El reloj** es un Worker creado desde un Blob, con una sola línea: `setInterval(() => postMessage(0), 1000 / 30)`. Cada mensaje es un «tic». En la página, `alTic` es un `Set` de funciones: con cada tic se llaman todas. Agregar o sacar una tarea es `alTic.add(fn)` o `alTic.delete(fn)`.
+
+**La clase `Fuente`** envuelve un `MediaStream`. Crea un `<video>` mudo que lo reproduce (el canvas dibuja desde ese video), y su método `[Symbol.dispose]()` detiene las pistas con `pista.stop()`, desconecta el video y llama a `alSoltar`, si tiene. El getter `lista` dice si el video ya tiene imagen (`videoWidth > 0`).
+
+**La pantalla de ejemplo** es un canvas de 1280 × 720:
+
+- `dibujarDiapositiva(ctx, t)` pinta una presentación: la ventana, las miniaturas y la diapositiva del día, que cambia cada 5 segundos y entra deslizándose. Encima va un puntero que se pasea.
+- `cubrir()` dibuja una imagen llenando una caja y recorta parejo lo que sobra, como `object-fit: cover`.
+- La función de dibujo se suma a `alTic`, y `captureStream(30)` convierte el canvas en un `MediaStream`.
+- Al soltar la fuente, `alSoltar` saca el dibujo del reloj.
+
+**La cara de ejemplo** es igual: una foto que «respira» (crece y se achica un poco con `Math.sin`) en un canvas de 440 × 440.
+
+`usarPantalla()` y `usarCamara()` sueltan la fuente anterior con `[Symbol.dispose]()` antes de guardar la nueva. `iniciar()` carga las fotos y las fuentes (`document.fonts.load`, para que el canvas escriba con Archivo) y arma las dos fuentes de ejemplo.
+
+<Comprueba>
+
+A la izquierda, en «Pantalla», la miniatura muestra la presentación moviéndose. En la consola:
+
+```js
+estado.pantalla.video.videoWidth          // 1280
+{ using f = estado.camara; }              // suelta la cámara de ejemplo
+estado.camara.flujo.getTracks()[0].readyState   // "ended"
+```
+
+Recarga para que vuelva.
+
+</Comprueba>
+
+<Pistas>
+
+- `[Symbol.dispose]` va entre corchetes porque la clave del método es un símbolo, no un texto ([Símbolos conocidos](/metaprogramacion/symbols-conocidos)).
+- Un canvas sin cambios no manda cuadros nuevos por `captureStream`. Por eso se redibuja con cada tic, aunque la diapositiva esté quieta.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="21-grabador" slug="grabador">
+
+Tu pantalla y tu cámara de verdad.
+
+**`elegirPantalla()`** llama a `navigator.mediaDevices.getDisplayMedia()`.
+
+- El navegador muestra su propio diálogo para elegir una pestaña, una ventana o la pantalla entera.
+- Con `audio: true`, al elegir una pestaña aparece la casilla «Compartir audio».
+- La etiqueta de la pista (`pista.label`) dice qué compartiste.
+
+Hay dos cosas que pueden pasar fuera de tu código:
+
+- **Que canceles el diálogo.** La promesa falla con un error de nombre `NotAllowedError`. Es lo más común, y no es un error de verdad: la pantalla de ejemplo sigue.
+- **Que aprietes «Dejar de compartir»** en la barra del navegador. La pista termina y dispara `onended`. Ahí vuelve la pantalla de ejemplo, pero solo si esa pantalla sigue siendo la actual.
+
+**`elegirCamara()`** pide la cámara con `getUserMedia({ video: … })`. Los errores tienen nombre, y cada uno da un mensaje distinto:
+
+- `NotAllowedError`: no diste permiso;
+- `NotFoundError`: no hay cámara;
+- `NotReadableError`: otra aplicación la está usando.
+
+El botón alterna: con la cara de ejemplo dice «Usar mi cámara», y con la tuya, «Volver a la foto». Esa línea se agrega en `usarCamara()`.
+
+En los teléfonos no existe `getDisplayMedia`: ahí el botón se desactiva.
+
+<Comprueba>
+
+«Elegir otra…» abre el diálogo del navegador. Elige una pestaña con algo que se mueva: la miniatura lo muestra. Aprieta «Dejar de compartir» y vuelve la presentación, con el aviso abajo. «Usar mi cámara» te pide permiso. Si dices que no, aparece el aviso y sigue la foto.
+
+</Comprueba>
+
+<Pistas>
+
+- Elegir otra pantalla **suelta la anterior**: su pista termina, y si era una pestaña compartida, el navegador deja de mostrar el aviso de que la estás compartiendo.
+- `getDisplayMedia` solo se puede llamar después de un clic. Si lo llamas al cargar la página, falla.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="21-grabador" slug="grabador">
+
+Juntar la pantalla y tu cara en el lienzo.
+
+**`encajar(ancho, alto, cajaAncho, cajaAlto)`** calcula dónde cabe algo **entero** dentro de una caja: la escala es la menor de las dos (`Math.min`), y lo que sobra queda repartido a los lados. Es lo contrario de `cubrir`, que usa la mayor. Una pantalla de 1000 × 1000 en el lienzo de 1280 × 720 queda de 720 × 720, a 280 píxeles del borde.
+
+**`recuadroCara()`** pasa la posición de `estado.cara` a píxeles. La cara se guarda en fracciones del lienzo (`x: 0.83` es el 83 % del ancho) y su tamaño en fracciones del alto.
+
+**`dibujarCara(video)`** arma la forma con un `Path2D`: un círculo (`arc`) o un cuadrado de puntas redondeadas (`roundRect`). Esa misma forma se usa tres veces:
+
+1. Se rellena con sombra, para que la cara se despegue del fondo.
+2. `clip` recorta: todo lo que se dibuje después queda dentro de la forma. Entre `save` y `restore`, el recorte no afecta lo que viene después.
+3. `stroke` dibuja el borde dorado.
+
+Afuera va una línea punteada (`setLineDash`) que dice «se puede arrastrar». Mientras graba (`estado.grabando`, que el paso 7 enciende) no se dibuja: es una ayuda para ti, no para el video.
+
+**`componer()`** limpia el lienzo, dibuja la pantalla encajada y encima la cara, si la cámara está encendida (`#usar-camara`). Va en `alTic`. Las opciones Círculo y Cuadrado cambian `estado.cara.forma`.
+
+<Comprueba>
+
+El lienzo muestra la presentación con la cara en un círculo dorado abajo a la derecha. «Cuadrado» la cambia, y el interruptor de la cámara la esconde. En la consola:
+
+```js
+encajar(1000, 1000, 1280, 720)   // { x: 280, y: 0, ancho: 720, alto: 720 }
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={4} proyecto="21-grabador" slug="grabador">
+
+Mover tu cara.
+
+**`moverCara(x, y)`** pone el centro de la cara en otro lugar sin que se salga: el límite es medio tamaño de la cara, desde cada borde.
+
+**Arrastrar** usa Pointer Events, que sirven igual para el mouse, un dedo o un lápiz:
+
+- `aLienzo(evento)` convierte el puntero a píxeles del lienzo: el canvas mide 1280 de ancho, pero en la página se ve más chico.
+- En `pointerdown`, si el puntero está sobre la cara, se guarda en `agarre` dónde la agarraste, para que no salte al centro del puntero. `setPointerCapture` hace que los movimientos sigan llegando aunque el puntero salga del lienzo.
+- En `pointermove` se mueve la cara. Si no estás arrastrando, solo cambia el cursor a la mano, cuando estás sobre la cara.
+- En `pointerup` y `pointercancel` se suelta.
+
+**Con el teclado:** un clic en «Mueve tu cara» la pasa a la esquina siguiente (`ESQUINAS`). Con el botón elegido, las flechas la mueven un 2 %, y con Mayúsculas, un 10 %. `moverCara` se encarga de que no se salga.
+
+<Comprueba>
+
+Arrastra tu cara por el lienzo: no se sale de los bordes. Haz clic en «Mueve tu cara» cuatro veces: recorre las cuatro esquinas. Con Tab hasta ese botón, las flechas la mueven de a poco.
+
+</Comprueba>
+
+<Pistas>
+
+- El CSS del lienzo tiene `touch-action: none`: sin eso, en un teléfono, arrastrar la cara movería la página.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="21-grabador" slug="grabador">
+
+Tu voz y el audio de la pestaña.
+
+Una grabación lleva **una** pista de audio. Si quieres tu voz y el sonido de la pestaña, hay que mezclarlas. Eso hace Web Audio:
+
+- **`prepararMezcla()`** crea el `AudioContext` la primera vez y, dentro, dos nodos.
+  - `createMediaStreamDestination()` es el destino: lo que se conecta ahí sale como un `MediaStream`, con una sola pista.
+  - `createAnalyser()` mide el sonido.
+- **`encenderMicro()`** pide el micrófono con `getUserMedia({ audio: … })`.
+  - Lo convierte en un nodo con `createMediaStreamSource`.
+  - Lo conecta al analizador y al destino.
+  - Si no hay permiso, apaga el interruptor y avisa.
+- **`apagarMicro()`** desconecta el nodo y suelta la fuente: la luz del micrófono se apaga.
+- **`conectarAudioDePestana()`** busca una pista de audio en la pantalla compartida y la conecta al destino. Va solo al destino y no a los parlantes, porque la pestaña ya suena sola. El interruptor solo se puede usar cuando esa pista existe.
+
+**Las barras:** `getByteTimeDomainData` llena un `Uint8Array` con la forma de la onda: 128 es silencio. El nivel es la raíz del promedio de los cuadrados (el RMS), y define cuántas de las 16 barras se encienden.
+
+**`pistasDeAudio()`** da una copia (`clone`) de la pista mezclada para cada grabación, o ninguna si no hay sonido.
+
+<Comprueba>
+
+Enciende el micrófono, da permiso y habla: las barras suben, verdes, amarillas y rojas. Al apagarlo, la luz del micrófono del navegador se apaga.
+
+</Comprueba>
+
+<Pistas>
+
+- Un `AudioContext` creado sin un clic empieza **suspendido**. Por eso `encenderMicro` y `pistasDeAudio` llaman a `resume()`: los dos corren después de un clic.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="21-grabador" slug="grabador">
+
+La cuenta regresiva.
+
+`esperar(ms, señal)` es un `setTimeout` envuelto en una promesa que **se puede cancelar**. Si la señal de un `AbortController` se aborta, borra el timer y rechaza la promesa con el motivo ([AbortController](/asincronia/abortcontroller)).
+
+`cuentaRegresiva(señal)` enciende un foco por segundo y escribe cuánto falta. Los focos tienen que apagarse siempre: al terminar, y también si cancelas en el medio. Eso es un `try/finally`, escrito con `using`:
+
+```js
+using limpieza = new DisposableStack();
+limpieza.defer(apagarFocos);
+```
+
+Al salir de la función, por donde salga, se llama a `apagarFocos`.
+
+<Comprueba>
+
+En la consola:
+
+```js
+const c = new AbortController();
+cuentaRegresiva(c.signal);
+// antes de 3 segundos:
+c.abort();
+```
+
+Los focos se encienden de a uno y se apagan todos al abortar. En la consola aparece el rechazo: `AbortError`.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={7} proyecto="21-grabador" slug="grabador">
+
+Grabar con MediaRecorder.
+
+**El formato.** `MediaRecorder.isTypeSupported()` dice qué sabe grabar el navegador: `formato` es el primero de la lista que sirve. El códec del audio (`opus`) se agrega solo si hay audio, porque Firefox no graba nada si le pides opus sin darle una pista de audio. `describir()` lo escribe corto: «webm VP9». `formatoReloj()` escribe el tiempo como `00:01:12`, y `formatoCorto()`, como `1:12` para las tiras.
+
+**`grabar()`** empieza con `using recursos = new DisposableStack()`. Cada cosa que arma la anota en la pila con `defer`:
+
+1. el flujo: la pista del canvas (`captureStream`) y las de audio;
+2. la `MediaRecorder`, que con `start(1000)` entrega un trozo cada segundo en `dataavailable`;
+3. `grabadora`, el reloj y la pantalla en modo «grabando».
+
+Después espera la promesa `terminada`, que se cumple con el evento `stop`. Al salir de la función, la pila desarma todo en orden inverso.
+
+**El tiempo** no cuenta las pausas. `tiempo.total` es lo ya grabado, y `tiempo.desde`, cuándo empezó el tramo actual (o `null` en pausa). `pausar()` llama a `pause()` o `resume()` y corta o abre el tramo.
+
+**El botón** (`alPulsarGrabar`) hace tres cosas según el momento:
+
+- si está grabando, **detiene**;
+- si está contando, **cancela**;
+- si no, cuenta 3, 2, 1 y graba.
+
+<Comprueba>
+
+Graba unos segundos con «Grabar»: los focos cuentan, se prende la etiqueta GRABANDO y el reloj corre. «Pausa» lo detiene. «Detener» termina. En la consola:
+
+```js
+const g = grabar();
+// unos segundos después:
+grabadora.stop();
+(await g).size   // los bytes del video, por ejemplo 1534221
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Sin `using`, `grabar` tendría un `try/finally` con seis limpiezas y el orden a mano. Con la pila, cada limpieza va junto a lo que limpia.
+- Con trozos de un segundo, si la pestaña se cierra o algo falla en el medio, lo grabado hasta ahí ya está en `trozos`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="21-grabador" slug="grabador">
+
+Las tiras de fotos.
+
+**La clase `Tira`** se crea al empezar a grabar. En `grabar` se declara con `using tira = new Tira()`, así que también se suelta sola.
+
+- **Al crearse**, pone un `<li>` con cuatro cuadros vacíos que brillan. Se suma al reloj para sacar fotos.
+- **`sacarFoto()`** copia el lienzo en un canvas de 256 × 144 y lo guarda con `toDataURL` (un JPEG chico), una vez por segundo. Cuando junta 32 fotos, se queda con una de cada dos y desde ahí saca la mitad. Así una grabación de una hora no junta 3.600.
+- **`elegidos()`** devuelve cuatro fotos repartidas de punta a punta: la primera, la última y dos en el medio.
+- **`terminar(archivo, duración)`** hace un enlace al video con `URL.createObjectURL`. Con el atributo `download`, el clic descarga el archivo en vez de abrirlo. También agrega Descartar y Recuperar.
+- **`descartar(si)`**: nada desaparece. La tira queda gris, con el sello DESCARTADA, y «Recuperar» se lo quita.
+- **`[Symbol.dispose]()`** deja de sacar fotos. Si la grabación falló antes de terminar, saca la tira.
+
+Un clic en la tira la abre en el `<dialog>` con `showModal()`.
+
+<Comprueba>
+
+Graba unos 10 segundos: mientras grabas, la tira se llena. Al detener, abajo dice cuánto dura y pesa. Un clic la reproduce. «Descargar» guarda `cabina-toma-1.webm`. Descártala y recupérala.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={9} proyecto="21-grabador" slug="grabador">
+
+Atajos, y que no se pierda nada.
+
+- **Espacio** pausa y sigue, y **Esc** detiene o cancela la cuenta. Con la barra hay una trampa: si el botón elegido es «Detener», la barra también lo «apretaría». `preventDefault()` en `keydown` y `keyup` lo evita mientras graba.
+- **El título de la pestaña** dice «● Grabando 00:01:12». Mientras grabas otra pestaña, ves cuánto llevas sin volver. Se cambia solo si es distinto, porque el reloj llama 30 veces por segundo.
+- **`beforeunload`**: si estás grabando o hay tiras sin descargar, el navegador pregunta antes de cerrar la pestaña. Descargar marca la tira como guardada (esa línea va en `terminar`).
+
+<Comprueba>
+
+Graba, cambia de pestaña y mira el título. Vuelve y pausa con la barra espaciadora. Detén con Esc. Con una tira sin descargar, intenta cerrar la pestaña: el navegador pregunta.
+
+</Comprueba>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A pedir la **pantalla**, la **cámara** y el **micrófono**, y a manejar cada error por su nombre.
+- A convertir un **canvas en un video** con `captureStream`, en los dos sentidos: como fuente y como lo que se graba.
+- A juntar varias imágenes en un canvas con `clip`, `Path2D`, `encajar` y `cubrir`.
+- **`MediaRecorder`**: formatos, trozos, pausa y el `Blob` final.
+- **`using`**, `Symbol.dispose` y `DisposableStack` para que nada quede encendido.
+- A **mezclar audio** y medir su nivel con Web Audio.
+- A cancelar una espera con **`AbortController`**, y a usar un **Worker como reloj**.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Un título al principio:** durante los primeros tres segundos, dibujar en el lienzo tu nombre y el tema del video, con una entrada animada.
+- **Fondo borroso detrás de tu cara:** dibujar la cámara dos veces, una agrandada con `ctx.filter = 'blur(10px)'` y otra nítida encima.
+- **Recortar la toma:** un `<video>` con dos marcas de inicio y fin, y volver a grabar solo ese tramo pasándolo por el canvas.
