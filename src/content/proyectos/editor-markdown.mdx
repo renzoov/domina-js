@@ -1,0 +1,311 @@
+---
+slug: editor-markdown
+carpeta: 18-editor-markdown
+horas: 6
+intro: 'Un editor de Markdown con <b>el parser escrito por ti</b>: lee el documento con expresiones regulares, arma su árbol con <b>recursión</b> y lo muestra en vivo. El árbol se dibuja como un plano, conectado al texto: tocas un nodo y se seleccionan sus líneas. Y como todo lo que escribe la persona termina en la página, el editor se defiende del <b>XSS</b>: el HTML pegado y los enlaces <code>javascript:</code> se quitan, con un aviso. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 10 pasos.'
+lecciones: [biblioteca-estandar/expresiones-regulares, como-se-ejecuta-js/recursion, navegador/seguridad, navegador/guardar-datos, biblioteca-estandar/url]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Un parser: del texto a un árbol
+
+Un **parser** lee un texto con reglas y lo convierte en una estructura. El Markdown es texto con marcas: `#` para un título, `-` para un ítem, `>` para una cita. El parser de este proyecto lo lee línea por línea y arma un **árbol**: una lista de nodos, donde algunos nodos tienen hijos.
+
+```md
+> Ojo:
+> - uno
+> - dos
+```
+
+```text
+cita
+├─ párrafo «Ojo:»
+└─ lista
+   ├─ ítem «uno»
+   └─ ítem «dos»
+```
+
+Con el árbol hecho, mostrarlo, contarlo o buscar en él es recorrerlo.
+
+### Recursión
+
+Una cita puede tener adentro cualquier cosa que tiene un documento, incluso otra cita. En lugar de escribir un caso para cada combinación, el lector de citas quita sus `>` y le pasa lo que queda a la **misma función** que lee el documento entero. Una función que se llama a sí misma es **recursiva** ([Recursión](/como-se-ejecuta-js/recursion)). Siempre necesita un caso que no se llame más: aquí, una línea sin marcas.
+
+### XSS: el texto que se vuelve código
+
+Si lo que escribe la persona llega a `innerHTML` tal cual, un `<img src=x onerror="robar()">` pegado en el documento **corre**. Ese ataque se llama XSS ([Seguridad en el navegador](/navegador/seguridad)). La defensa de este proyecto tiene dos partes:
+
+1. **Escapar todo**: el texto se escribe con `&lt;` en lugar de `<`, así se ve, pero no se ejecuta.
+2. **Solo direcciones permitidas**: un enlace solo puede ir a `http`, `https` o `mailto`. `javascript:alert(1)` también es una dirección, y correría al hacer clic.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** Este proyecto no necesita servidor.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae:
+
+- arriba, la **barra**: un `<nav id="documentos">` vacío para las pestañas, y los botones «Nuevo», «Borrar» y «Exportar HTML»;
+- el **editor**: un `<pre>` con `<code id="resaltado">` y, encima, el `<textarea id="texto">`;
+- la **vista previa**: un `<article id="vista">` vacío;
+- el **árbol**: un `<div id="arbol">` vacío y los avisos de seguridad.
+
+<Nota tipo="consejo">
+Los tres documentos de ejemplo traen un poco de todo, incluidos dos ataques: un `<img onerror>` en la receta y un enlace `javascript:` en el viaje a Cusco. Al terminar, ninguno de los dos corre.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="18-editor-markdown" slug="editor-markdown">
+
+Los documentos.
+
+- `EJEMPLOS`: el Markdown de los tres documentos de ejemplo, en template strings. Una barra invertida dentro de ellos se escribe doble (`\\d`), y una comilla invertida, con barra (`` \` ``).
+- `estado.documentos`: un objeto por documento, con su `id` y su `texto`.
+- `nombreDe(doc)` busca el primer título con una expresión regular con la bandera `m`: con ella, `^` y `$` marcan el principio y el final de **cada línea**, no del texto entero ([Expresiones regulares](/biblioteca-estandar/expresiones-regulares)).
+
+`pintarPestanas()` crea un botón por documento; el abierto lleva `aria-current`. `abrir(id)` pone su texto en el textarea. Un solo listener en el `<nav>` atiende a todas las pestañas.
+
+En el teléfono se ve un panel a la vez: los botones de abajo cambian `data-panel` en `<main>`, y el CSS hace el resto.
+
+<Comprueba>
+
+Las pestañas cambian el documento. En la consola:
+
+```js
+nombreDe({ texto: 'hola\n## Dos' })   // "Dos"
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={2} proyecto="18-editor-markdown" slug="editor-markdown">
+
+Las dos defensas contra el XSS, antes de escribir una sola regla de Markdown.
+
+**`escapar(cadena)`** cambia los cinco caracteres que el navegador lee como código por sus entidades: `&`, `<`, `>`, `"` y `'`. La expresión `/[&<>"']/g` los encuentra, y `replace` con una función los cambia por su entrada en `ESCAPES`.
+
+**`urlSegura(url)`** lee la dirección con `new URL(url, location.href)` ([URL](/biblioteca-estandar/url)). El segundo argumento resuelve las rutas relativas: `fotos/cusco.jpg` toma el protocolo de la página. Después compara el protocolo con una **lista de los permitidos**, no de los prohibidos: una lista de prohibidos siempre se olvida de alguno (`JavaScript:` con mayúscula, `data:`, `vbscript:`).
+
+<Comprueba>
+
+```js
+escapar('<img onerror="x">')         // "&lt;img onerror=&quot;x&quot;&gt;"
+urlSegura('javascript:alert(1)')     // false
+urlSegura('  JavaScript:alert(1)')   // false
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={3} proyecto="18-editor-markdown" slug="editor-markdown">
+
+Lo de adentro de una línea, con **una sola** expresión regular, `EN_LINEA`. Tiene cinco alternativas separadas por `|`, cada una con sus grupos:
+
+- `` (`+)(.+?)\1 ``: código. `\1` repite lo que atrapó el primer grupo, así ` `` a`b `` ` se cierra con dos comillas;
+- `!\[…\]\(…\)` y `\[…\]\(…\)`: una imagen y un enlace. La dirección acepta paréntesis de un nivel, como las de Wikipedia;
+- `\*\*(.+?)\*\*` y `\*…\*`: negrita y cursiva. El `?` las hace **perezosas**: se detienen en el primer cierre.
+
+`enLinea(cadena)` recorre las coincidencias con `matchAll`, que da cada una con su `index`. El texto **entre** coincidencias se escapa; cada coincidencia, `pieza()` la convierte en su etiqueta. El texto de un enlace o de una negrita puede tener más formato: `pieza()` vuelve a llamar a `enLinea()`.
+
+Un enlace o una imagen con una dirección que no pasa `urlSegura` se queda en su texto, y deja un aviso en `ctx.avisos`, con su número de línea.
+
+<Comprueba>
+
+```js
+enLinea('Hola **mundo** y *tú*')
+// "Hola <strong>mundo</strong> y <em>tú</em>"
+enLinea('[**ya**](https://ejemplo.pe)')   // el <strong> queda dentro del <a>
+enLinea('[clic](javascript:alert(1))')    // "clic", sin enlace
+```
+
+</Comprueba>
+
+<Pistas>
+
+- El orden de las alternativas importa: el código va primero, para que un `**` dentro de comillas invertidas no se vuelva negrita.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="18-editor-markdown" slug="editor-markdown">
+
+Los bloques, el árbol y la vista previa.
+
+**Los lectores.** Cada tipo de bloque tiene un lector: una expresión regular que reconoce su primera línea (`empieza`) y una función que lo lee entero (`leer`). `parsear(lineas, primera, ctx)` salta las líneas vacías, busca el lector que reconoce la línea y le deja leer. Si ninguno la reconoce, es un párrafo. Cada lector devuelve `{ nodo, hasta }`: el nodo y la línea donde sigue la lectura.
+
+- `leerTitulo`: cuenta los `#` para el nivel.
+- `leerCodigo`: avanza hasta las tres comillas que cierran. Su contenido no pasa por `enLinea`: en un bloque de código, `**` es texto.
+- `leerParrafo`: junta las líneas hasta una vacía o una que empiece otro bloque.
+- `leerHtml`: lo que empieza con `<` y una letra es HTML pegado. **No se muestra**: se guarda el nodo, y un aviso dice qué traía (`<script>`, un atributo `on…`).
+
+Cada nodo lleva su `id` y las líneas que ocupa (`linea` y `fin`): los pasos 7 y 8 las usan.
+
+**`aHtml(nodos)`** recorre la lista y arma el HTML. Cada elemento lleva `data-nodo` con su id. Como `enLinea` escapó todo el texto y filtró las direcciones, el resultado se puede poner en `innerHTML` sin riesgo.
+
+**`actualizar()`** lee y pinta todo. El textarea manda un `input` por tecla; con `requestAnimationFrame`, si escribes rápido se lee una vez por cuadro.
+
+<Comprueba>
+
+La vista previa muestra la receta, y escribir la cambia. Abajo a la derecha, el aviso: «Línea 18. Se quitó el atributo `onerror`». En la consola:
+
+```js
+parsear(['# Hola', '', 'texto'], 1, { ids: 0, avisos: [] })
+// [{ id: 0, tipo: 'titulo', nivel: 1, … }, { id: 1, tipo: 'parrafo', … }]
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={5} proyecto="18-editor-markdown" slug="editor-markdown">
+
+La recursión: lo que va dentro de otra cosa.
+
+**`leerCita`** junta las líneas que empiezan con `>`, les quita la marca y llama a `parsear()` con ellas. Lo que vuelve son los hijos de la cita: párrafos, listas o **otra cita**, si las líneas traían `> >`.
+
+**`leerLista`** usa la sangría:
+
+- una línea con la misma sangría que la primera es un ítem nuevo;
+- una línea con dos espacios más es **parte del ítem anterior**: se guarda sin esos dos espacios;
+- cualquier otra cosa termina la lista.
+
+Cada ítem llama a `parsear()` con sus líneas de abajo: si eran otra lista, el ítem tiene una lista adentro. `/\d/.test(marca)` dice si es numerada.
+
+Al final, `LECTORES.push()` suma los dos lectores. Van después del separador: así `* * *` sigue siendo una línea, y no una lista.
+
+<Comprueba>
+
+Abre «Clase 7»: la cita tiene una lista adentro, y «Cuantificadores» tiene sus dos ítems más adentro.
+
+</Comprueba>
+
+<Pistas>
+
+- La recursión termina sola: cada llamada recibe menos líneas, o líneas con menos marcas, hasta que no queda nada que anidar.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="18-editor-markdown" slug="editor-markdown">
+
+El Markdown con colores. Un `<textarea>` solo muestra texto de un color, así que el editor usa **dos capas** del mismo tamaño, con la misma letra y el mismo interlineado:
+
+- abajo, un `<pre>` con el texto coloreado;
+- encima, el textarea, con el texto **transparente**: solo se ve su cursor y la selección.
+
+`colorear(fuente)` recorre las líneas con las mismas expresiones regulares del parser y envuelve cada parte en un `<span>` con su clase: las marcas en gris, los títulos en blanco, la negrita en amarillo, los enlaces en cian. Una dirección que no pasa `urlSegura`, y el HTML pegado, van en rojo y tachados.
+
+Dentro de un bloque de código, un `#` no es un título: ahí manda otra expresión regular, `JS`, con un grupo por tipo de pieza (comentario, cadena, palabra clave, número). `colorearCodigo(linea)` usa `findIndex` para saber cuál de los grupos coincidió. La misma función colorea los bloques de la vista previa: en el paso 4, `colorearBloque` solo escapaba; aquí recibe la versión con colores.
+
+Cada línea es un `<span class="renglon">` con su número en `data-linea`, y el CSS lo dibuja a la izquierda con `::before`. Las dos capas usan `white-space: pre-wrap`, así una línea larga se dobla igual en las dos. Al desplazar el textarea, `seguirDesplazamiento()` mueve el `<pre>` a la misma altura.
+
+<Comprueba>
+
+El editor muestra los colores, y el `<img onerror>` de la línea 18 sale en rojo. Escribe `**hola**`: se pone amarillo mientras escribes.
+
+</Comprueba>
+
+<Pistas>
+
+- Si las dos capas se desalinean, mira que tengan la misma `padding`, `font`, `tab-size` y `white-space`. Ojo con el `<code>` de adentro del `<pre>`: el navegador le da su propia letra, y hay que decirle `font: inherit`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="18-editor-markdown" slug="editor-markdown">
+
+El árbol, dibujado como un plano.
+
+`ramas(nodos)` crea un `<ul>` con un botón por nodo: su tipo en cian (`h2`, `ul`, `li`, `img`) y un resumen. Si el nodo tiene hijos, el `<li>` lleva **otro `ramas()`** adentro: la misma recursión del parser, ahora para dibujar. El CSS dibuja las líneas en ángulo de cada rama.
+
+Arriba, dos funciones recursivas de una línea:
+
+- `contar(nodos)` suma 1 por cada nodo, más lo que cuenten sus hijos;
+- `profundidad(nodos)` es 1 más la profundidad del hijo más hondo.
+
+El resumen de cada nodo sale del HTML que armó el parser: un `<template>` lo lee sin cargar imágenes ni correr nada, y `textContent` da el texto sin etiquetas. Así el árbol muestra exactamente lo que el parser entendió. El nodo del HTML quitado sale tachado en rojo.
+
+<Comprueba>
+
+La receta tiene «15 nodos · 2 niveles». Abre «Clase 7»: tiene 4 niveles, por la lista dentro de un ítem.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={8} proyecto="18-editor-markdown" slug="editor-markdown">
+
+El árbol y el texto, conectados.
+
+**Del árbol al texto.** Al tocar un nodo, `buscar(nodos, id)` lo encuentra en todo el árbol: revisa la lista y, si no está, busca en los hijos de cada uno. Con sus líneas, `setSelectionRange` selecciona el texto en el editor. `inicioDeLinea()` cuenta los caracteres hasta esa línea. La vista previa marca su elemento por `data-nodo`.
+
+**Del texto al árbol.** El evento `selectionchange` avisa cada vez que se mueve el cursor. `nodoEnLinea(nodos, linea)` busca el nodo que contiene esa línea y, recursivamente, el hijo más profundo que también la contiene: en una lista, el ítem, y no la lista entera. Solo sigue al cursor cuando no hay nada seleccionado: si no, al tocar la lista en el árbol, el cursor la cambiaría por su primer ítem. Al abrir un documento se marca su primer nodo, y al volver a leer el árbol la marca se busca de nuevo: los ids empiezan en 0 en cada lectura.
+
+<Comprueba>
+
+Toca `ul · 3 ítems`: se seleccionan las líneas 8 a 10 y la lista se marca en la vista previa. Mueve el cursor por el editor: el árbol te sigue.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={9} proyecto="18-editor-markdown" slug="editor-markdown">
+
+Varios documentos, guardados en [localStorage](/navegador/guardar-datos).
+
+- `guardarPronto()` espera medio segundo desde la última tecla y guarda todos los documentos como JSON. También cambia el nombre de la pestaña si cambiaste el título.
+- `cargarDocumentos()` los lee al arrancar. Si no hay nada (o el JSON está roto), quedan los de ejemplo.
+- «Nuevo» crea un documento y deja seleccionado «Documento nuevo», listo para escribir encima.
+- «Borrar» pide confirmación con `confirm`. Si borras el último, queda uno vacío.
+
+El texto del documento se actualiza en cada tecla, aunque la vista previa espere al cuadro siguiente: así, si cambias de pestaña muy rápido, no se pierde la última letra.
+
+<Comprueba>
+
+Cambia el título de la receta y recarga: sigue cambiado, también en la pestaña.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={10} proyecto="18-editor-markdown" slug="editor-markdown">
+
+Exportar a un archivo HTML. `paginaExportada()` pone el resultado de `aHtml()` dentro de una página completa, con su `<title>` (escapado, también) y un poco de estilo. Un Blob de tipo `text/html` y un `<a download>` la descargan, como en los proyectos 16 y 17. La dirección del Blob se libera un segundo después.
+
+<Comprueba>
+
+«Exportar HTML» descarga `ceviche-limeno.html`. Ábrelo: es la receta, sin el `<img onerror>`.
+
+</Comprueba>
+
+</Paso>
+
+## Lo que aprendiste
+
+- Expresiones regulares con **alternativas, grupos, referencias** (`\1`) y cuantificadores **perezosos**, recorridas con `matchAll`.
+- A escribir un **parser** con un lector por tipo de bloque, que arma un **árbol** con las líneas de cada nodo.
+- **Recursión** para leer (citas y listas anidadas), dibujar, contar, medir y buscar en el árbol.
+- A defenderte del **XSS**: escapar todo y permitir solo algunos protocolos con `new URL`.
+- Dos capas para **colorear un textarea**, y `setSelectionRange` con `selectionchange` para conectar el texto con el árbol.
+- A leer **una vez por cuadro** con `requestAnimationFrame`, y a guardar con una espera en `localStorage`.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Tablas.** Las filas con `|` son un lector más: la primera línea, los títulos; la segunda, `|---|`; el resto, las celdas.
+- **Desplazamiento enlazado.** Con las líneas de cada nodo, la vista previa puede seguir al editor mientras bajas.
+- **Atajos de teclado.** Ctrl+B y Ctrl+I envuelven la selección en `**` y `*`, con `setRangeText`.

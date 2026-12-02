@@ -398,6 +398,42 @@
         ],
         "createdAt": "2026-12-01T22:31:19.282Z",
         "reason": "El usuario eligió «Gris con un acento» con Inter en la página de decisión; fijado en el brief"
+      },
+      {
+        "rule": "codex-grid-background",
+        "value": "*",
+        "files": [
+          "proyectos/18-editor-markdown/final/estilos.css"
+        ],
+        "createdAt": "2026-12-02T01:24:14.203Z",
+        "reason": "La cuadrícula es el papel de plano del diseño «Plano del documento» que eligió el usuario; fijada en el brief"
+      },
+      {
+        "rule": "codex-grid-background",
+        "value": "*",
+        "files": [
+          "proyectos/18-editor-markdown/inicial/estilos.css"
+        ],
+        "createdAt": "2026-12-02T01:24:14.449Z",
+        "reason": "La cuadrícula es el papel de plano del diseño «Plano del documento» que eligió el usuario; fijada en el brief"
+      },
+      {
+        "rule": "codex-grid-background",
+        "value": "*",
+        "files": [
+          "proyectos/18-editor-markdown/final/index.html"
+        ],
+        "createdAt": "2026-12-02T01:33:03.189Z",
+        "reason": "La cuadrícula es el papel de plano del diseño «Plano del documento» que eligió el usuario; fijada en el brief"
+      },
+      {
+        "rule": "codex-grid-background",
+        "value": "*",
+        "files": [
+          "proyectos/18-editor-markdown/inicial/index.html"
+        ],
+        "createdAt": "2026-12-02T01:33:03.515Z",
+        "reason": "La cuadrícula es el papel de plano del diseño «Plano del documento» que eligió el usuario; fijada en el brief"
       }
     ]
   }

@@ -98,7 +98,7 @@ export const proyectos: Proyecto[] = [
     resumen: 'Una galería con router propio y transiciones, que comprime tus fotos sin salir del navegador.',
     puntos: ["Un router propio, con transiciones animadas entre páginas", "Subir fotos arrastrándolas", "Comprimirlas a WebP en un Web Worker, sin servidor", "Comparar el antes y el después"],
     temas: ['Router', 'View Transitions', 'Workers'] },
-  { numero: 18, slug: 'editor-markdown', titulo: 'Editor de Markdown', nivel: 'avanzado', tamano: 'chico',
+  { numero: 18, slug: 'editor-markdown', titulo: 'Editor de Markdown', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'Vista previa, varios documentos y el parser escrito por ti.',
     temas: ['Regex', 'Recursión', 'XSS'] },
   { numero: 19, slug: 'boveda-de-secretos', titulo: 'Bóveda de secretos', nivel: 'avanzado', tamano: 'chico',
