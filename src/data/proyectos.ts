@@ -114,7 +114,7 @@ export const proyectos: Proyecto[] = [
     resumen: 'Carga un video, escribe los subtítulos sobre su línea de tiempo y descarga el archivo .vtt.',
     puntos: ["Una línea de tiempo para mover y estirar cada subtítulo", "Negrita y cursiva sobre el texto", "Atajos J, K y L, como en los editores de video", "Descargar el archivo .vtt listo para usar"],
     temas: ['Video', 'Pointer Events', 'contenteditable'] },
-  { numero: 23, slug: 'auditor-de-accesibilidad', titulo: 'Auditor de accesibilidad', nivel: 'avanzado', tamano: 'chico',
+  { numero: 23, slug: 'auditor-de-accesibilidad', titulo: 'Auditor de accesibilidad', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'Un script que revisa cualquier página: alt, contraste, títulos fuera de orden.',
     temas: ['TreeWalker', 'Herencia', 'Shadow DOM'] },
   { numero: 24, slug: 'la-aplicacion-rota', titulo: 'La aplicación rota', nivel: 'avanzado', tamano: 'chico',

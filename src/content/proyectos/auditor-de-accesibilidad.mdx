@@ -1,0 +1,413 @@
+---
+slug: auditor-de-accesibilidad
+carpeta: 23-auditor-de-accesibilidad
+horas: 5
+intro: 'Un auditor de accesibilidad que revisa <b>cualquier página</b>: imágenes sin alt, texto con poco <b>contraste</b>, títulos fuera de orden, botones y campos sin nombre. Al lado de la página muestra su <b>radiografía</b>, el esqueleto que recorre un <b>TreeWalker</b>, con una mancha en cada problema. Cada regla es una clase que <b>hereda</b> de <code>Regla</code>, el panel vive en un <b>Shadow DOM</b> y, con un marcador, lo usas en cualquier sitio. <b>El HTML de ejemplo y el CSS ya están hechos</b>: tú escribes el JavaScript en 8 pasos.'
+lecciones: [navegador/dom, clases/herencia, navegador/web-components, navegador/accesibilidad, navegador/canvas-y-svg, navegador/observers, iteradores/generadores, asincronia/abortcontroller]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### TreeWalker: recorrer la página sin perderse
+
+Para revisar una página hay que mirar todos sus elementos, en orden. Se puede hacer con recursión sobre `children`, pero el navegador ya trae un recorredor: `document.createTreeWalker(raiz, queMostrar, filtro)`. Cada llamada a `nextNode()` devuelve el siguiente, en el orden en que aparecen en el HTML ([El DOM](/navegador/dom)).
+
+Lo potente es el filtro. Para cada nodo, devuelve una de tres respuestas:
+
+```js
+const caminante = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, {
+  acceptNode(nodo) {
+    if (nodo.localName === 'script') return NodeFilter.FILTER_REJECT;  // ni él ni lo que tiene adentro
+    if (nodo.localName === 'div') return NodeFilter.FILTER_SKIP;       // él no, pero sus hijos sí
+    return NodeFilter.FILTER_ACCEPT;
+  },
+});
+```
+
+`SHOW_TEXT` en vez de `SHOW_ELEMENT` recorre los textos, y se pueden juntar los dos con `|`.
+
+### Herencia: muchas reglas, una sola forma de usarlas
+
+El auditor revisa siete cosas distintas, y cada una tiene su lógica. Si `auditar()` supiera de cada una, sería un `if` gigante. En cambio, cada regla es una clase que **hereda** de `Regla` ([Herencia](/clases/herencia)). La base dice qué sabe hacer cualquier regla, y cada hija cambia solo lo suyo:
+
+```js
+class Regla {
+  aplica(elemento) { return false; }   // ¿esta regla mira este elemento?
+  revisar(elemento) { return null; }   // null si pasa; un Hallazgo si no
+}
+
+class ReglaAlt extends Regla {
+  aplica(elemento) { return elemento.localName === 'img'; }
+  revisar(img) { return img.hasAttribute('alt') ? null : new Hallazgo(this, img); }
+}
+```
+
+`auditar()` les pide a todas lo mismo, sin saber cuál es cuál. Agregar una regla es escribir una clase más.
+
+### Shadow DOM: un panel que ninguna página rompe
+
+El auditor se mete en páginas que no conoce. Si su panel fuera HTML común, los estilos de la página lo deformarían (un `button { … }` del sitio cambiaría sus botones), y los suyos podrían romper la página. Un **shadow root** es un DOM aparte, colgado de un elemento: el CSS de adentro no sale y el de afuera no entra ([Web Components](/navegador/web-components)).
+
+```js
+const anfitrion = document.createElement('div');
+const sombra = anfitrion.attachShadow({ mode: 'open' });
+sombra.innerHTML = '<link rel="stylesheet" href="auditor.css"><section class="panel">…</section>';
+document.body.append(anfitrion);
+```
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** No necesita servidor.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `auditor.js`, recarga la página.
+4. **Mira `auditor.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`. Arriba ya están `estado`, `pintar()`, `escapar()` y la plantilla del panel (`PLANTILLA`).
+
+`index.html` es la página que se revisa: un blog de viajes con **nueve errores a propósito**. Las fotos de portada y de Huacachina no tienen alt, la fecha es gris clarito, después del `h1` viene un `h3`, la lupa del buscador no tiene nombre, el campo del correo no tiene etiqueta, el botón «Suscribirme» es blanco sobre amarillo, hay un «clic aquí» y `<html>` no dice el idioma.
+
+Esta vez el HTML del auditor no está en `index.html`. El auditor tiene que funcionar en cualquier página, así que **todo sale de `auditor.js`**: la plantilla del panel está en el archivo, y su CSS es `auditor.css`, que se carga dentro del Shadow DOM.
+
+<Nota tipo="consejo">
+**No toques `index.html` para arreglar los errores.** Son el material de prueba. En el paso 8 vas a «arreglarlos» desde el auditor, y al recargar vuelven.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="23-auditor-de-accesibilidad" slug="auditor-de-accesibilidad">
+
+Recorrer la página.
+
+**`recorrer(raiz)`** es un generador ([Generadores](/iteradores/generadores)): va entregando los elementos de a uno, con `yield`, a medida que el TreeWalker los encuentra. Su filtro rechaza (con todo lo que tienen adentro):
+
+- el panel del propio auditor, por su id (`ID_PANEL`): el auditor no se revisa a sí mismo;
+- `script`, `style`, `template` y las otras etiquetas que no se ven (`NO_SE_MIRAN`);
+- lo que no está visible: `visible()` usa `checkVisibility()`, que dice si un elemento se dibuja.
+
+**Los Shadow DOM:** un TreeWalker no entra solo en un shadow root, porque es otro árbol. Si un elemento tiene uno abierto (`elemento.shadowRoot`), `recorrer` se llama a sí mismo sobre él con `yield*`, que entrega todo lo que entregue el otro generador.
+
+Dos ayudas más:
+
+- **`textosDe(elemento)`** devuelve los textos que tiene un elemento justo adentro, sin los de sus hijos. El contraste se mide sobre el elemento que tiene el texto.
+- **`selectorDe(elemento)`** arma un nombre corto para el informe: `p.meta`, `figure.portada > img`. Sube por los padres agregando partes, hasta que `querySelectorAll` encuentra uno solo. Si la clase no alcanza, agrega `:nth-of-type(n)`.
+
+<Comprueba>
+
+En la consola:
+
+```js
+[...recorrer()].length                         // unos 40 elementos
+[...recorrer()][0]                             // <header class="cabecera">
+selectorDe(document.querySelector('.meta'))    // "p.meta"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `[...recorrer()]` junta en un arreglo todo lo que entrega el generador. Como un generador es iterable, también sirve en un `for…of`.
+- `CSS.escape` protege los ids y las clases con caracteres raros (un id que empieza con número, por ejemplo) antes de meterlos en un selector.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="23-auditor-de-accesibilidad" slug="auditor-de-accesibilidad">
+
+Las reglas, con herencia.
+
+**`Hallazgo`** guarda un problema: la regla que lo encontró, el elemento y los datos que la regla quiera anotar. Su `clave` (la regla más el selector) lo identifica aunque se revise de nuevo. Sus getters (`titulo`, `explicacion`, `arreglo`) le preguntan a su regla, que es la que sabe.
+
+**`Regla`** es la base. Sus métodos no hacen nada: `aplica` dice que no, `revisar` devuelve `null`, `terminar` devuelve una lista vacía. Cada hija sobrescribe los que necesita, y también sus campos `id`, `categoria` y `gravedad`.
+
+**`nombreAccesible(elemento)`** calcula lo que un lector de pantalla dice de un elemento. Es una versión simple de la regla del W3C, que busca en este orden:
+
+1. `aria-labelledby` (el texto de otros elementos, por id);
+2. `aria-label`;
+3. las etiquetas `<label>` del campo (`elemento.labels`);
+4. el `alt`, si es una imagen;
+5. el texto de adentro, contando el `alt` de las imágenes y saltando lo que tiene `aria-hidden="true"`;
+6. por último, `title`.
+
+Las cinco primeras reglas:
+
+- **`ReglaAlt`**: una imagen sin el atributo `alt`. Ojo: `alt=""` está bien, quiere decir «es decorativa».
+- **`ReglaNombre`**: un botón o enlace con nombre vacío. La lupa del blog es un `<svg aria-hidden="true">`, así que no tiene nombre.
+- **`ReglaEtiqueta`**: un campo sin nombre. El `placeholder` no cuenta: desaparece al escribir.
+- **`ReglaEnlaceVago`**: un enlace que dice «clic aquí», «leer más» u otro de la lista `VAGOS`.
+- **`ReglaIdioma`**: no mira elementos. Sobrescribe `terminar()`, que corre al final, y revisa `lang` en `<html>`.
+
+**`auditar()`** crea una regla de cada clase de `REGLAS`, recorre la página y le pasa cada elemento a cada regla que `aplica`. Cuenta los que pasan, y al final ordena: primero los graves, y dentro de cada gravedad, en el orden de la página (`compareDocumentPosition`).
+
+<Comprueba>
+
+En la consola:
+
+```js
+auditar().map((h) => h.titulo)
+// ["Botón sin nombre", "Imagen sin texto alternativo", "Imagen sin texto alternativo",
+//  "Campo sin etiqueta", "La página no dice su idioma", "Enlace que no dice adónde va"]
+new ReglaAlt() instanceof Regla          // true
+nombreAccesible(document.querySelector('.buscar'))   // ""
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Los campos de clase (`id = 'alt'`) de la hija pisan los de la base, porque se asignan después, al construir.
+- `palabrasDe('machu-picchu.jpg')` da «Machu picchu». Las reglas la usan para sugerir un texto a partir de un nombre de archivo o de una clase.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="23-auditor-de-accesibilidad" slug="auditor-de-accesibilidad">
+
+El contraste.
+
+**Leer un color.** `getComputedStyle` devuelve los colores como texto, y pueden venir en muchas formas: `rgb(…)`, `rgba(…)`, `oklch(…)`. **`colorDe(css)`** deja que el canvas los entienda. Se le asigna el color a `fillStyle`, y el canvas lo devuelve normalizado: `#rrggbb` o `rgba(r, g, b, a)`. Para los colores que no son sRGB pinta un píxel y lo lee con `getImageData`.
+
+**El fondo.** El fondo de un texto puede ser transparente, y entonces lo que se ve es el del padre, o el del abuelo. **`fondoDe(elemento)`** sube por los padres juntando las capas hasta encontrar una opaca, y las mezcla de abajo hacia arriba con `mezclar()`. Si alguno tiene una imagen de fondo devuelve `null`, porque no hay forma de saber qué color hay detrás de cada letra.
+
+**La fórmula de WCAG:**
+
+1. **`luminancia(color)`** dice cuánta luz da un color, de 0 (negro) a 1 (blanco). Cada canal se «linealiza» (la pantalla no es lineal), y el verde pesa mucho más que el azul porque el ojo lo ve más.
+2. **`contraste(a, b)`** es `(claro + 0,05) / (oscuro + 0,05)`: de 1 (iguales) a 21 (negro y blanco).
+
+El texto chico necesita **4,5 : 1**. El grande (24 px, o 18,66 px en negrita) necesita **3 : 1**.
+
+**`sugerirColor()`** acerca el color del texto al negro (o al blanco, si el fondo es oscuro) de a 1 %, hasta llegar al mínimo. Para la fecha del blog, el gris `#b9b9b9` pasa a `#767676`.
+
+**`ReglaContraste`** aplica a los elementos que tienen texto propio, y anota en el hallazgo el color, el fondo, la razón, el mínimo y el color sugerido. Se suma con `REGLAS.push(ReglaContraste)`.
+
+<Comprueba>
+
+En la consola:
+
+```js
+contraste([185, 185, 185], [255, 255, 255])   // 1.96…
+auditar().filter((h) => h.regla.id === 'contraste').map((h) => h.titulo)
+// ["Poco contraste: 1,96 : 1", "Poco contraste: 1,67 : 1"]
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `formatoRazon` corta los decimales hacia abajo (`Math.floor`) en vez de redondear: un 4,496 no puede aparecer como «4,50» y parecer que pasa.
+- El orden de las capas importa: la de más arriba (la del elemento) se pone sobre la mezcla de todas las de abajo, por eso `reduceRight`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="23-auditor-de-accesibilidad" slug="auditor-de-accesibilidad">
+
+Los títulos en orden.
+
+Quien usa un lector de pantalla recorre la página saltando de título en título, como un índice. Por eso no se pueden saltar niveles: de `h1` se baja a `h2`. Volver a subir (de `h3` a `h2`) sí está bien.
+
+**`ReglaTitulos`** es distinta de las otras: **tiene memoria**. Para saber si un `h3` está mal, tiene que saber cuál fue el título anterior.
+
+- **`empezar()`**, que la base deja vacío, pone en cero `this.anterior`. `auditar()` lo llama antes de cada recorrido: sin eso, la segunda revisión empezaría con el último título de la primera.
+- **`revisar(titulo)`** compara el nivel con el anterior. Si salta más de uno, devuelve un hallazgo con los dos niveles (`de` y `a`).
+
+El TreeWalker entrega los títulos en el orden de la página, que es el orden en que se leen. Ahí está la gracia de haber escrito `recorrer` como un recorrido en orden.
+
+<Comprueba>
+
+En la consola:
+
+```js
+auditar().length    // 9: los nueve errores del blog
+auditar().filter((h) => h.regla.id === 'titulos')[0].titulo   // "Título fuera de orden: h1 → h3"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- El arreglo de prueba (paso 8) tiene que cambiar un `h3` por un `h2`, y un elemento no puede cambiar de etiqueta. Por eso `probar()` arma uno nuevo, le copia los atributos, le pasa los hijos con `append(...childNodes)` y lo cambia con `replaceWith`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="23-auditor-de-accesibilidad" slug="auditor-de-accesibilidad">
+
+El panel, en un Shadow DOM.
+
+**`abrirAuditor()`** arma el panel:
+
+1. Crea el anfitrión (un `div` con el id `ID_PANEL`) y le da estilos en línea: `position: fixed` a toda la pantalla, el `z-index` más alto posible y `pointer-events: none`, para no tapar los clics de la página. El panel sí recibe clics (`pointer-events: auto` en su CSS).
+2. Le abre un shadow root con `attachShadow({ mode: 'open' })` y le pone el `<link>` a `auditor.css` y la `PLANTILLA`.
+3. Mientras el CSS no llega, el panel queda con `opacity: 0`: así no aparece un segundo sin estilos.
+4. En pantallas anchas, **`hacerLugar()`** corre la página con `margin-right` en `<html>`, para que el panel no la tape. Guarda el margen que había, para dejarlo igual al cerrar.
+
+**Las fuentes** son una trampa: `@font-face` no funciona dentro de un shadow root. `cargarFuentes()` las declara en la página, con un `<style>` en el `<head>`. Las rutas salen de `BASE`, la dirección de `auditor.js` (`document.currentScript.src`): así funcionan también cuando el script se carga desde otro sitio.
+
+**Cerrar sin dejar rastros.** Todos los oyentes se registran con la `signal` de un `AbortController` ([AbortController](/asincronia/abortcontroller)). **`cerrarAuditor()`** llama a `control.abort()` y se van todos de una vez, también los de `window`. Después saca el anfitrión y devuelve el margen.
+
+**`revisar()`** llama a `auditar()` y a `pintar()`. Si el elegido sigue existiendo (por su clave), lo vuelve a elegir. **`pintarInforme()`** escribe la cuenta por gravedad y la lista, según el filtro.
+
+Esta vez el arranque va al final del archivo: `abrirAuditor()` se llama apenas carga el script.
+
+<Comprueba>
+
+Al recargar, el panel aparece a la derecha con los nueve problemas, y la página se corre a la izquierda. `Esc` lo cierra. En la consola:
+
+```js
+document.querySelectorAll('.fila').length                               // 0: desde afuera no se ven
+document.getElementById(ID_PANEL).shadowRoot.querySelectorAll('.fila').length   // 9
+abrirAuditor()                                                          // lo vuelve a abrir
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `:host { all: initial; }` en `auditor.css` corta la herencia: sin eso, el panel heredaría la letra, el color y el interlineado de la página, porque lo que se hereda sí cruza el borde del shadow root.
+- Los filtros usan `aria-pressed`, y el CSS se engancha de ese atributo: el estado que ve un lector de pantalla y el que se ve en pantalla son el mismo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="23-auditor-de-accesibilidad" slug="auditor-de-accesibilidad">
+
+La radiografía.
+
+**`dibujarRayos()`** dibuja la página entera en un canvas, en chico ([Canvas y SVG](/navegador/canvas-y-svg)):
+
+- **La escala** hace entrar la página entera en la placa. Si la página es muy larga, la placa usa por lo menos la mitad del ancho, y nunca pasa de 15.000 píxeles de alto (un canvas más grande ya no se dibuja).
+- **`ctx.setTransform`** multiplica todo por esa escala (y por `devicePixelRatio`, para que se vea nítido). Así se dibuja con las medidas de la página, sin hacer cuentas en cada línea.
+- **Cada elemento** que entrega `recorrer()` es un contorno celeste, en el lugar que da `rectDe()`: `getBoundingClientRect` más lo que la página está desplazada (`scrollX`, `scrollY`).
+- **Cada renglón de texto** es una raya. Un `Range` sobre el texto da con `getClientRects()` un rectángulo por renglón, del ancho que ocupa.
+- **Las fotos** se dibujan en negativo con `ctx.filter`, recortadas como en la página (`object-fit: cover`).
+- **Las manchas** se dibujan al final, con un gradiente radial y `globalCompositeOperation = 'lighter'`: donde se juntan, brillan más. Cada una anota dónde quedó en `rayos.manchas`, para los clics.
+
+**`moverVentana()`** mueve el recuadro que marca qué parte de la página se ve, con cada `scroll`. Solo cambia el `top` de un elemento: no hace falta dibujar de nuevo.
+
+**Dibujar de nuevo** hace falta cuando cambian los tamaños. Un `ResizeObserver` mira el panel y la página ([Observers](/navegador/observers)), y las fotos que terminan de cargar después también piden un dibujo. Los pedidos se juntan en un `requestAnimationFrame`, para dibujar una sola vez aunque lleguen varios juntos.
+
+Un clic en la placa lleva la página a ese lugar.
+
+<Comprueba>
+
+A la derecha se ve la radiografía del blog, con las fotos en negativo y nueve manchas numeradas. Al bajar por la página, el recuadro claro baja. Un clic abajo de todo en la placa lleva la página al pie. En la consola:
+
+```js
+rayos.manchas.length   // 9
+rayos.escala           // por ejemplo 0.32: la página se ve al 32 %
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `dibujarRayos` no hace nada hasta que el CSS del panel llega (`link.sheet`): sin estilos, el panel no tiene su forma, y la escala saldría mal. El `load` del `<link>` pide el dibujo.
+- La línea `1 / rayos.escala` es un píxel en la placa: con la transformación puesta, un `lineWidth` de 1 se vería muy fino.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="23-auditor-de-accesibilidad" slug="auditor-de-accesibilidad">
+
+Elegir un hallazgo.
+
+**`elegir(hallazgo)`** lo guarda en `estado.elegido`, pinta y lleva la página hasta el elemento con `scrollIntoView({ block: 'center' })`. Si el elemento es `<html>` (el idioma), sube al principio.
+
+**El marco.** Un elemento del shadow root, con `position: fixed`, rodea al elegido en la página. **`seguirMarco()`** lo pone en su lugar en cada cuadro, con `requestAnimationFrame`: así lo sigue cuando la página se desplaza, o cuando el elemento se mueve. Se mueve con `translate`, que no obliga a recalcular el resto de la página.
+
+**El detalle** muestra el título, la explicación, el código del elemento y el del arreglo. Para el contraste suma dos muestras: el texto como está y como quedaría.
+
+- **`codigoDe(elemento)`** escribe la etiqueta de apertura, con los atributos acortados (de `src` queda el nombre del archivo).
+- **`colorear(codigo)`** le pone colores. Primero lo escapa, después una sola expresión regular encuentra etiquetas, atributos con su valor, colores hex, propiedades de CSS y llaves, y envuelve cada uno en un `<span>` con su clase.
+
+**El informe** se maneja con el teclado: las flechas `↑` y `↓` sobre la lista eligen el anterior o el siguiente, y el foco los sigue. Un clic en una mancha de la radiografía también elige: esa línea se agrega en el paso 6.
+
+«Copiar el arreglo» usa `navigator.clipboard.writeText`. Puede fallar (sin permiso, o en una página sin https), y entonces avisa.
+
+<Comprueba>
+
+Haz clic en «Poco contraste: 1,96 : 1»: la página baja hasta la fecha, que queda enmarcada en naranja. El detalle muestra los dos «Aa», el código en colores y el arreglo `p.meta { color: #767676; }`. Con las flechas pasas al siguiente, y una mancha de la radiografía elige el suyo.
+
+</Comprueba>
+
+<Pistas>
+
+- `colorear` escapa antes de buscar: por eso la expresión busca `&lt;` y `&quot;`, no `<` y `"`. Si fuera al revés, un `<` dentro de un valor rompería el HTML del detalle.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="23-auditor-de-accesibilidad" slug="auditor-de-accesibilidad">
+
+Seguir los cambios.
+
+**Un `MutationObserver`** mira la página entera: hijos que entran y salen, atributos y textos ([Observers](/navegador/observers)). Cuando algo cambia, espera 250 ms (por si vienen más cambios juntos) y revisa de nuevo. Si el elegido ya no aparece, se arregló: avisa y pasa al que seguía en la lista.
+
+Hay cambios que no cuentan: los que hace el propio auditor. El `margin-right` de `<html>` y el `<style>` de las fuentes se filtran antes de revisar. El panel no hace falta filtrarlo, porque lo que pasa dentro de un shadow root no lo ve un observador de la página.
+
+**«Probar en la página»** llama a `probar(hallazgo)` de la regla, y cada regla sabe hacer el suyo:
+
+- `ReglaAlt` pone un `alt` sacado del nombre del archivo;
+- `ReglaContraste` cambia el color del texto por el sugerido;
+- `ReglaTitulos` cambia el `h3` por un `h2`.
+
+El auditor no llama a `revisar()` después: el `MutationObserver` nota el cambio y lo hace solo. Es un arreglo de prueba: al recargar, la página vuelve a estar como antes.
+
+**«Ignorar»** guarda la clave del hallazgo en `estado.ignorados` y en `localStorage`, con una clave por página ([Guardar datos](/navegador/guardar-datos)). Un hallazgo ignorado no cuenta, no tiene mancha y queda en la lista con el sello «Ignorado». «Recuperar» lo devuelve.
+
+<Comprueba>
+
+Elige «Imagen sin texto alternativo» y aprieta «Probar en la página»: aparece «Arreglado», la cuenta baja a 8 y el auditor pasa al siguiente. Ignora el «clic aquí»: sale de la cuenta y queda al final, tachado. Recarga: la foto vuelve a no tener alt, y el «clic aquí» sigue ignorado.
+
+Prueba también desde la consola:
+
+```js
+document.querySelector('.meta').style.color = '#555'   // el auditor lo nota solo
+```
+
+</Comprueba>
+
+<Pistas>
+
+- El observador se desconecta con la misma `signal` que todo lo demás: al cerrar el auditor, deja de mirar la página.
+
+</Pistas>
+
+</Paso>
+
+## Usarlo en cualquier página
+
+Al pie del blog hay un enlace, **Radiografía**, que es un *bookmarklet*: un marcador cuya dirección empieza con `javascript:`. Arrástralo a la barra de marcadores, entra a otra página y haz clic en él. El marcador:
+
+1. si el auditor ya está cargado (`window.abrirAuditor`), lo abre;
+2. si no, agrega un `<script>` con `auditor.js` de la demo en línea.
+
+<Nota tipo="ojo">
+Muchos sitios tienen una **política de seguridad (CSP)** que no deja cargar código de otro lado, y ahí el marcador no hace nada. Para esos casos, copia el contenido de `auditor.js` y pégalo en la consola de esa página.
+</Nota>
+
+## Lo que aprendiste
+
+- A recorrer la página con un **TreeWalker** y su filtro, como un **generador**, entrando en los **Shadow DOM** abiertos.
+- A organizar muchas reglas con **herencia**: una base con métodos vacíos y una clase hija por regla, que sobrescribe lo suyo.
+- A calcular el **contraste** como WCAG: leer cualquier color con el canvas, juntar las capas del fondo y medir la luminancia.
+- A calcular el **nombre accesible** de un elemento, como lo dice un lector de pantalla.
+- A meter un panel en cualquier página con un **Shadow DOM**, y a cargar sus fuentes desde afuera.
+- A soltar todos los oyentes de una vez con un **AbortController**, y a seguir los cambios con **MutationObserver** y **ResizeObserver**.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Una regla nueva:** los botones y enlaces de menos de 24 × 24 píxeles, difíciles de tocar. Es una clase más que extiende `Regla`, con `REGLAS.push(...)`.
+- **El orden del teclado:** dibujar en la radiografía una línea que una, en orden, los elementos que reciben foco con `Tab`.
+- **Exportar el informe:** armar un texto con todos los hallazgos, su selector y su arreglo, y copiarlo.

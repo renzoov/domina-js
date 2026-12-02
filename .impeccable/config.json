@@ -1,7 +1,10 @@
 {
   "detector": {
     "ignoreRules": [],
-    "ignoreFiles": [],
+    "ignoreFiles": [
+      "proyectos/23-auditor-de-accesibilidad/final/index.html",
+      "proyectos/23-auditor-de-accesibilidad/inicial/index.html"
+    ],
     "ignoreValues": [
       {
         "rule": "*",
