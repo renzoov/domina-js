@@ -1,0 +1,318 @@
+---
+slug: visor-json
+carpeta: 20-visor-json
+horas: 6
+intro: 'Un visor de JSON que abre archivos enormes <b>sin congelarse</b>: un <b>Web Worker</b> los lee en otro hilo, unos <b>generadores</b> recorren el árbol de a poco, y una <b>lista virtual</b> dibuja solo las filas que se ven. Busca en 100.000 nodos mientras sigues usando la página, y cuando el archivo está roto dice la línea y la columna exactas del error. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 10 pasos.'
+lecciones: [navegador/web-workers, iteradores/generadores, iteradores/protocolo-iterable, navegador/rendimiento, navegador/archivos, navegador/arrastrar-y-soltar]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Generadores: funciones que se pausan
+
+Una **función generadora** (`function*`) no devuelve todo de una vez: entrega valores de a uno con `yield`, y se **pausa** hasta que le pidan el siguiente ([Generadores y yield](/iteradores/generadores)). Se recorre con `for...of`, o pidiendo uno por uno con `.next()`:
+
+```js
+function* contar() {
+  yield 1;
+  yield 2;
+}
+const g = contar();
+g.next(); // { value: 1, done: false }
+g.next(); // { value: 2, done: false }
+g.next(); // { value: undefined, done: true }
+```
+
+Para recorrer un árbol, `yield*` entrega todo lo que entrega otro generador. Así, una función que recorre un nodo puede pasarle la palabra a la misma función para cada hijo.
+
+### Por qué la página se congela
+
+JavaScript corre en **un solo hilo**: mientras lee un archivo de 2 MB o recorre 100.000 nodos, no puede dibujar ni atender un clic. Hay dos salidas, y este proyecto usa las dos:
+
+1. **Otro hilo**: un [Web Worker](/navegador/web-workers) hace el trabajo pesado (leer el JSON) y avisa cuando termina.
+2. **Trabajar de a trozos**: lo que tiene que pasar en la página (buscar) se hace unos milisegundos por vez, y entre trozo y trozo se le devuelve el control al navegador. Un generador se presta para eso: se pausa justo donde quedó.
+
+### La lista virtual
+
+Con 10.000 fotos, el árbol tiene más de 10.000 filas. Crearlas todas en el DOM es lento y gasta memoria, aunque en pantalla quepan 40. Una **lista virtual** dibuja solo las que se ven y las mueve a medida que bajas ([Rendimiento de la página](/navegador/rendimiento)).
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** Este proyecto no necesita servidor: el Worker se crea desde un Blob.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae tres columnas:
+
+- a la izquierda, la lista de **archivos** (`#archivos`) y abajo el **resumen**: los tipos y los tiempos;
+- al centro, el **árbol** (`#arbol`), con dos divs vacíos (`#relleno` y `#pintadas`) que el paso 6 explica, y el panel del **error** (`#error`), escondido;
+- a la derecha, el **detalle** del nodo elegido.
+
+Arriba, la búsqueda y «Abrir archivo».
+
+<Nota tipo="consejo">
+Los archivos de ejemplo no vienen en la carpeta: se fabrican en el paso 1, así que puedes cambiar cuántas fotos tienen. Con 100.000 fotos (un millón de nodos) se nota más la diferencia que hace cada paso.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="20-visor-json" slug="visor-json">
+
+Los archivos de ejemplo.
+
+- `LUGARES`: ocho lugares, cada uno con su país, su foto y dos etiquetas.
+- `crearEjemplo(total)` arma `total` registros con `Array.from`, repitiendo los lugares, y los convierte en texto con `JSON.stringify(datos, null, 2)`: el `2` es la sangría, para que el texto tenga una línea por valor, como un archivo de verdad. Cada registro tiene 10 nodos: con 10.000 fotos son 100.004.
+- `romper(texto)` le quita la coma que va después de `"id": 6123`: el paso 3 tiene que encontrarla.
+- `estado.archivos`: los tres de ejemplo. Cada uno guarda una función `crear`, y su texto se fabrica la primera vez que se abre, con `??=`.
+
+`peso(texto)` dice cuánto pesa: `new Blob([texto]).size` cuenta los bytes en UTF-8 (una «é» ocupa dos), e `Intl.NumberFormat` con `style: 'unit'` escribe «2,3 MB».
+
+<Comprueba>
+
+Los tres archivos aparecen a la izquierda, y arriba del árbol, «fotos.json · 2,3 MB». En la consola:
+
+```js
+JSON.parse(crearEjemplo(3)).fotos[1].lugar   // "Cusco"
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={2} proyecto="20-visor-json" slug="visor-json">
+
+Leer el archivo en un Web Worker.
+
+**El código del Worker** es la función `lector()`: recibe el texto con `onmessage`, lo lee con `JSON.parse` y contesta con `postMessage`, con el valor o con el error, y cuánto tardó. Para crear el Worker sin otro archivo, `crearTrabajador()` convierte las funciones en texto (`String(lector)`), arma un Blob y le da una dirección. Al final del código va `lector();`, para que corra.
+
+`PARTES_DEL_LECTOR` es una lista de funciones que también viajan al Worker: por ahora está vacía, el paso 3 le agrega una.
+
+**La promesa.** `leer(texto)` le pone un número al pedido, guarda la función que cumple la promesa en el Map `pendientes` y manda el texto. Cuando el Worker contesta, el listener busca el pedido por su número y lo cumple.
+
+`mostrarArchivo()` guarda los datos o muestra el error. En `abrir()`, la línea `if (i === estado.actual)` evita un problema: si abres un archivo y enseguida otro, la respuesta del primero puede llegar después, y no tiene que pisar al segundo.
+
+<Comprueba>
+
+Abajo a la izquierda: «JSON.parse tardó 17 ms dentro del Web Worker». En la consola:
+
+```js
+(await leer('{"a": [1, 2]}')).valor.a   // [1, 2]
+estado.datos.fotos.length               // 10000
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Lo que va y viene con `postMessage` se **copia** (con el algoritmo de clonado estructurado). Para 100.000 nodos, copiar también tarda: el paso 10 lo va a medir.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="20-visor-json" slug="visor-json">
+
+La línea exacta del error. El mensaje de `JSON.parse` cambia en cada navegador: Firefox dice la línea y la columna, Chrome la posición, y Safari solo «JSON Parse error». Para decir siempre dónde está, `buscarError(texto)` lo recorre con las reglas de JSON:
+
+- `valor()` mira el primer carácter: `{` o `[` abren un objeto o una lista, `"` una cadena, y si no, tiene que ser `true`, `false`, `null` o un número;
+- dentro de un objeto espera una clave entre comillas, dos puntos, un valor y, después, una coma o el cierre;
+- en cuanto algo no cumple, `fallar()` lanza la posición y un mensaje que dice qué esperaba ahí: «Falta una coma antes de esta clave», «Sobra una coma antes de »».
+
+`valor()` se llama a sí misma para lo que hay dentro: es recursiva. Con la posición, `buscarError` cuenta los saltos de línea hasta ahí para dar la línea y la columna, y devuelve las líneas de alrededor. Corre **dentro del Worker**, porque recorrer 2 MB carácter por carácter también tarda: por eso se agrega a `PARTES_DEL_LECTOR`.
+
+`pintarFragmento()` muestra esas líneas con su número, marca el carácter del error y escribe una flecha debajo.
+
+<Comprueba>
+
+Abre `roto.json`: «Línea 73.471, columna 7», con la línea marcada y la flecha bajo la comilla de `"lugar"`. En la consola:
+
+```js
+buscarError('[1, 2,]').mensaje   // "Sobra una coma antes de «]»."
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={4} proyecto="20-visor-json" slug="visor-json">
+
+Recorrer el árbol con un generador.
+
+`nodos(valor)` es una función generadora: primero entrega el nodo en el que está, con `yield`, y después, para cada hijo, `yield*` entrega todo lo que entregue `nodos(hijo)`. Cada nodo trae:
+
+- su **camino**, como `$.fotos[3].lugar`. `hijoDe()` lo arma: los índices de una lista van entre corchetes, y las claves con espacios, entre corchetes y comillas;
+- su **nivel**, y la lista de los caminos de sus **padres**. Es una sola lista que se va llenando y vaciando (`push` al entrar, `pop` al salir), así que quien la quiera guardar tiene que copiarla.
+
+`pintarEstadisticas()` la recorre con `for...of` y cuenta los nodos, el nivel más hondo y cuántos hay de cada tipo. En ningún momento se arma una lista con los 100.004 nodos: cada uno se cuenta y se suelta.
+
+<Comprueba>
+
+Arriba del árbol: «100.004 nodos · 4 niveles», y abajo a la izquierda, cuántos hay de cada tipo. En la consola:
+
+```js
+[...nodos({ a: [1, 2] })].map((n) => n.camino)
+// ['$', '$.a', '$.a[0]', '$.a[1]']
+```
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={5} proyecto="20-visor-json" slug="visor-json">
+
+Las filas del árbol, con otro generador.
+
+`filas(valor)` entrega las filas que se ven. Para un objeto o una lista, depende de si está abierto (si su camino está en el Set `estado.abiertos`):
+
+- **abierto**: una fila que abre (`{` o `[`), las filas de sus hijos (con `yield*`) y una que cierra;
+- **cerrado**: una sola fila, con un resumen: `{ "id": 3, "lugar": "Arequipa", … }` o `[ 2 elementos ]`.
+
+Cada fila sabe si es la última de su padre, para poner la coma o no.
+
+`htmlFila()` la dibuja con su número, su sangría (`--nivel`, que el CSS convierte en guías), su flecha y sus colores: cada tipo de valor tiene el suyo. Todo lo que viene del archivo pasa por `escapar()`: un JSON puede traer `<script>` en una cadena.
+
+Al abrir un archivo, `reiniciarArbol()` deja abierta la raíz y sus hijos directos. Tocar una flecha llama a `alternar()`, que agrega o quita el camino del Set y vuelve a armar las filas.
+
+<Comprueba>
+
+El árbol aparece, con las 10.000 fotos cerradas. Cierra y abre `"fotos"` con su flecha. Bajar hasta el final funciona, pero fíjate en cuánto tarda en aparecer el árbol: hay 10.006 filas en el DOM.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={6} proyecto="20-visor-json" slug="visor-json">
+
+Dibujar solo lo que se ve. La lista virtual tiene dos piezas:
+
+- **`#relleno`**, un div vacío con el alto de *todas* las filas (10.006 × 22 px). Hace que la barra de desplazamiento sea la de verdad;
+- **`#pintadas`**, encima, con solo las filas visibles. `translateY` lo baja hasta donde está mirando la persona.
+
+`ventana()` calcula qué filas se ven con `scrollTop` y `clientHeight`, divididos por el alto de una fila, más un margen arriba y abajo para que no aparezcan huecos al bajar rápido. En `pintarFilas()`, una línea nueva usa esa ventana en vez de todas las filas, y el evento `scroll` vuelve a pintar.
+
+Por eso todas las filas miden lo mismo: con alturas distintas, saber qué fila está en un píxel pediría medirlas todas.
+
+<Comprueba>
+
+El árbol aparece al instante, y bajar es suave. En la consola, `document.querySelectorAll('.fila').length` da unas 50, no 10.006.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={7} proyecto="20-visor-json" slug="visor-json">
+
+El nodo elegido. Al tocar una fila, `seleccionar()` guarda su camino en `estado.sel` (las filas elegidas se pintan resaltadas) y `pintarDetalle()` muestra:
+
+- la **ruta**, escrita como código (`datos.fotos[2]`), lista para pegar en un programa;
+- el **título**: el campo `lugar` o `nombre`, si lo tiene, o su clave;
+- el **tipo** y sus **campos**, con sus colores;
+- la **foto**: si el nodo, o alguno de sus campos, es un texto que termina en `.jpg`, `.png` o `.webp`. La expresión `IMAGEN` rechaza las direcciones `javascript:`.
+
+Si eliges un valor suelto, como `"lugar": "Cusco"`, el título y la foto salen de su registro: `seleccionar()` busca hacia arriba la fila de su padre, la más cercana con un nivel menos. La ruta y el valor siguen siendo los del valor suelto, que es lo que se copia. La fila elegida y todas las de adentro, hasta su cierre, quedan resaltadas.
+
+«Copiar ruta» y «Copiar valor» usan `navigator.clipboard.writeText`, que devuelve una promesa: si el navegador no deja copiar, el aviso lo dice.
+
+<Comprueba>
+
+Toca la fila de Arequipa: a la derecha aparecen su foto, `datos.fotos[2]` y sus 7 campos. «Copiar ruta» y pégala en la consola.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={8} proyecto="20-visor-json" slug="visor-json">
+
+Buscar sin congelar la página. La búsqueda recorre los 100.004 nodos con el generador `nodos()` del paso 4, pero **de a trozos**:
+
+1. pide nodos durante unos 8 ms (mira el reloj cada 400, porque `performance.now()` también cuesta);
+2. guarda los que coinciden, con una copia de sus padres;
+3. pinta la cuenta («1 de 2500») y espera con `await new Promise((listo) => setTimeout(listo))`: en esa pausa, el navegador dibuja y atiende las teclas;
+4. sigue donde quedó, porque el generador estaba pausado ahí.
+
+Si la persona escribe otra cosa mientras tanto, empieza otra búsqueda. Cada una tiene su número de vuelta, y la vieja, al despertar de su pausa, ve que ya no es la última y se abandona.
+
+Con el primer resultado, `irA()` abre las ramas de sus padres, lo elige y lo trae al centro de la vista. Enter va al siguiente, y Mayúsculas+Enter, al anterior.
+
+<Comprueba>
+
+Busca `cusco`: la cuenta sube mientras busca, y puedes seguir bajando por el árbol. Busca `dunas` y prueba Enter.
+
+</Comprueba>
+
+<Pistas>
+
+- La espera de 150 ms antes de buscar evita empezar una búsqueda por cada letra cuando escribes rápido.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="20-visor-json" slug="visor-json">
+
+Abrir tus propios archivos ([Archivos](/navegador/archivos)). El `<input type="file">` de «Abrir archivo» da un `File`, y `await archivo.text()` su contenido. `agregarArchivo()` lo suma a la lista y lo abre: el Worker lo lee como a los de ejemplo.
+
+Para soltar un archivo sobre el árbol ([Arrastrar y soltar](/navegador/arrastrar-y-soltar)): `dragover` con `preventDefault()` (sin eso no se puede soltar), `dragleave` para quitar el aviso, y `drop`, que trae los archivos en `dataTransfer.files`.
+
+<Comprueba>
+
+Abre un JSON tuyo, o el `package.json` de algún proyecto. Prueba también a soltarlo sobre el árbol.
+
+</Comprueba>
+
+</Paso>
+
+<Paso n={10} proyecto="20-visor-json" slug="visor-json">
+
+Medir cuánto tarda cada parte. Las líneas de los pasos anteriores que terminan en `// PASO 10` marcan y miden:
+
+- `performance.mark('leer')` pone una marca de tiempo y la devuelve;
+- `performance.measure('leer', { start: marca.startTime })` mide desde esa marca hasta ahora.
+
+Cada medida usa su propia marca: si abres dos archivos seguidos, una no se confunde con la otra.
+
+Un **`PerformanceObserver`** recibe cada medida apenas se toma, y el panel de la izquierda muestra cuánto tardaron:
+
+- la ida y vuelta al Worker: tarda bastante más que el `JSON.parse` del paso 2, porque suma lo que cuesta copiar el resultado de vuelta a la página con `postMessage`;
+- contar los nodos;
+- armar las filas;
+- dibujarlas.
+
+También muestra cuántas filas hay dibujadas de las que hay. Las medidas se borran al leerlas: si no, se acumulan.
+
+<Comprueba>
+
+Abajo a la izquierda aparecen los cuatro tiempos y «filas dibujadas: 54 de 10.006». Baja por el árbol: «dibujar» tarda un par de milisegundos, aunque el archivo sea enorme.
+
+</Comprueba>
+
+<Pistas>
+
+- En la pestaña **Rendimiento** (Performance) de las herramientas del navegador, graba mientras abres `fotos.json`: tus medidas aparecen en la fila «Timings».
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A leer en un **Web Worker** creado desde una función, con `postMessage` envuelto en una promesa.
+- A encontrar **la línea exacta de un error** recorriendo el texto con las reglas de JSON.
+- **Generadores**: `function*`, `yield`, `yield*`, y cómo un generador se pausa donde quedó.
+- A recorrer un árbol enorme **sin armar listas enormes**.
+- Una **lista virtual** con un relleno y `translateY`.
+- A trabajar **de a trozos**, devolviéndole el control al navegador, y a abandonar un trabajo viejo.
+- A medir con `performance.mark`, `performance.measure` y un `PerformanceObserver`.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Navegar con el teclado:** flechas arriba y abajo por las filas, derecha para abrir, izquierda para cerrar.
+- **JSON Lines** (`.jsonl`): un objeto por línea. Con `archivo.stream()` se puede leer de a trozos sin cargar el archivo entero.
+- **Buscar en el Worker:** que la búsqueda corra en otro hilo, y comparar los tiempos con la de este proyecto.

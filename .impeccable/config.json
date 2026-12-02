@@ -434,6 +434,42 @@
         ],
         "createdAt": "2026-12-02T01:33:03.515Z",
         "reason": "La cuadrícula es el papel de plano del diseño «Plano del documento» que eligió el usuario; fijada en el brief"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "proyectos/20-visor-json/final/index.html"
+        ],
+        "createdAt": "2026-12-02T06:21:51.939Z",
+        "reason": "Falso positivo: la <img> del detalle está oculta (hidden) hasta que app.js le pone la foto del nodo"
+      },
+      {
+        "rule": "repeating-stripes-gradient",
+        "value": "*",
+        "files": [
+          "proyectos/20-visor-json/final/index.html"
+        ],
+        "createdAt": "2026-12-02T06:21:52.314Z",
+        "reason": "Falso positivo: el gradiente repetido dibuja las guías de sangría del árbol, una por nivel; es funcional, no decoración"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "proyectos/20-visor-json/inicial/index.html"
+        ],
+        "createdAt": "2026-12-02T06:21:52.720Z",
+        "reason": "Falso positivo: la <img> del detalle está oculta (hidden) hasta que app.js le pone la foto del nodo"
+      },
+      {
+        "rule": "repeating-stripes-gradient",
+        "value": "*",
+        "files": [
+          "proyectos/20-visor-json/inicial/index.html"
+        ],
+        "createdAt": "2026-12-02T06:21:53.184Z",
+        "reason": "Falso positivo: el gradiente repetido dibuja las guías de sangría del árbol, una por nivel; es funcional, no decoración"
       }
     ]
   }

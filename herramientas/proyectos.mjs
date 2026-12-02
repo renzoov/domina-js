@@ -68,8 +68,12 @@ ${modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos 
 
 /** ¿La página carga sus scripts como módulos? Entonces necesita servirse por http */
 const usaModulos = (dirFinal) => /type="module"/.test(readFileSync(join(dirFinal, 'index.html'), 'utf8'));
-/** ¿El app.js crea un Web Worker? Entonces lee sus fotos con fetch, y eso tampoco funciona con file:// */
-const usaWorker = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /new Worker\(/.test(readFileSync(join(dirFinal, 'app.js'), 'utf8'));
+/** ¿El app.js crea un Web Worker y lee archivos con fetch? fetch no funciona con file:// (un Worker solo, desde un Blob, sí) */
+const usaWorker = (dirFinal) => {
+  if (!existsSync(join(dirFinal, 'app.js'))) return false;
+  const codigo = readFileSync(join(dirFinal, 'app.js'), 'utf8');
+  return /new Worker\(/.test(codigo) && /fetch\(/.test(codigo);
+};
 /** ¿Hay que servirla por http? Con módulos, con un Service Worker (sw.js) o con un Web Worker: ninguno funciona con file:// */
 const necesitaServidor = (dirFinal) => (usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : null);
 
