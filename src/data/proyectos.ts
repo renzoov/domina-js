@@ -110,7 +110,7 @@ export const proyectos: Proyecto[] = [
   { numero: 21, slug: 'grabador', titulo: 'Grabador de pantalla y cámara', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'Graba la pantalla con tu cámara en un recuadro, y descarga el video.',
     temas: ['MediaRecorder', 'Canvas', 'using'] },
-  { numero: 22, slug: 'editor-de-subtitulos', titulo: 'Editor de subtítulos', nivel: 'avanzado', tamano: 'destacado-der',
+  { numero: 22, slug: 'editor-de-subtitulos', titulo: 'Editor de subtítulos', nivel: 'avanzado', tamano: 'destacado-der', publicado: true,
     resumen: 'Carga un video, escribe los subtítulos sobre su línea de tiempo y descarga el archivo .vtt.',
     puntos: ["Una línea de tiempo para mover y estirar cada subtítulo", "Negrita y cursiva sobre el texto", "Atajos J, K y L, como en los editores de video", "Descargar el archivo .vtt listo para usar"],
     temas: ['Video', 'Pointer Events', 'contenteditable'] },

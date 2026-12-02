@@ -1,0 +1,424 @@
+---
+slug: editor-de-subtitulos
+carpeta: 22-editor-de-subtitulos
+horas: 5
+intro: 'Un editor de subtítulos con forma de <b>cómic</b>: cada subtítulo es un globo de diálogo sobre la línea de tiempo, que <b>arrastras</b> para moverlo y <b>estiras</b> por sus bordes. El texto se escribe con <b>negrita y cursiva</b> en un <b>contenteditable</b>, el video se maneja con <b>J, K y L</b>, y al final descargas el archivo <b>.vtt</b>. El editor avisa cuando dos subtítulos se pisan o uno se lee muy rápido. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 8 pasos.'
+lecciones: [navegador/audio-video-y-camara, navegador/texto-editable, navegador/arrastrar-y-soltar, navegador/canvas-y-svg, navegador/archivos, navegador/guardar-datos, navegador/seguridad]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### El formato WebVTT
+
+Un archivo `.vtt` es texto: la palabra `WEBVTT`, una línea vacía, y después un bloque por subtítulo, separados por líneas vacías. Cada bloque tiene un número (opcional), los tiempos con una flecha, y el texto:
+
+```
+WEBVTT
+
+1
+00:00:01.200 --> 00:00:03.800
+Empezamos el viaje en la Plaza de Armas del Cusco.
+
+2
+00:00:12.200 --> 00:00:14.900
+¡Llegamos antes que la neblina, <b>por fin</b>!
+```
+
+El texto puede llevar `<b>` y `<i>`, y los caracteres `&`, `<` y `>` van escritos como `&amp;`, `&lt;` y `&gt;`, como en HTML. Lo que no puede tener es una línea vacía: ahí termina el subtítulo.
+
+### Las pistas de texto del video
+
+Un `<video>` puede tener **pistas de texto**: subtítulos que el propio navegador sabe sincronizar. `video.addTextTrack()` crea una, y cada subtítulo es un `VTTCue` con su inicio, su fin y su texto ([Audio, video y cámara](/navegador/audio-video-y-camara)):
+
+```js
+const pista = video.addTextTrack('subtitles', 'Español', 'es');
+pista.addCue(new VTTCue(1.2, 3.8, 'Empezamos el viaje…'));
+pista.mode = 'hidden';   // la sincroniza, pero no la dibuja
+```
+
+Con la pista escondida, el navegador igual avisa con el evento `cuechange` cada vez que un subtítulo entra o sale, y `cue.getCueAsHTML()` convierte su texto en nodos (`<b>`, `<i>`) **sin pasar por innerHTML**: lo que traiga un archivo no puede ejecutar código. Así los dibujamos nosotros, con el estilo que queremos.
+
+### Un editor que no confía en el navegador
+
+`contenteditable` hace editable cualquier elemento, pero el HTML que arma el navegador al escribir es distinto en cada uno: Chrome mete `<div>` por cada línea, Firefox pone `<br>` sueltos, al pegar llegan estilos de la página de donde vino ([Texto editable y selección](/navegador/texto-editable)). Y `document.execCommand('bold')`, la forma antigua de poner negrita, está en desuso.
+
+En este proyecto el editor **lee su contenido como una lista de letras**, donde cada una sabe si va en negrita o en cursiva. Poner negrita es cambiar las letras elegidas y volver a dibujar. El mismo lector sirve para el editor, para un `.vtt` que abras y para lo que guardaste: todo pasa por el mismo lugar y sale limpio.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** No necesita servidor.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, recarga la página.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`. Arriba ya están `$`, `video`, `avisar`, el objeto `estado` y `pintar()`.
+
+En todo el proyecto no hace falta tocar el HTML ni el CSS. El HTML trae:
+
+- **arriba**, el nombre del video y los botones para abrir un video, abrir un `.vtt` y descargar;
+- **a la izquierda**, la lista de subtítulos (`#lista`), vacía;
+- **al centro**, el `<video>` con el ejemplo, una capa para los subtítulos encima (`#encima`) y los botones J, K, L y «Nuevo aquí»;
+- **a la derecha**, el editor: el globo con el texto (`#texto`, un `contenteditable`), los tiempos, las medidas y los avisos;
+- **abajo**, la línea de tiempo (`#pista`): la regla, un canvas para las miniaturas, la capa de los globos, la de los cruces y un canvas para la onda.
+
+El ejemplo está en `ejemplos.js`: un video de 24 segundos (`video/diario-sur.webm`) y sus siete subtítulos. El 4 y el 5 se pisan a propósito, para que veas cómo avisa el editor.
+
+<Nota tipo="consejo">
+**`pintar()` es el centro del proyecto.** Cada vez que algo cambia (un tiempo, un texto, cuál está elegido) se llama a `pintar()`, y `pintar()` llama a todas las funciones que hay en el `Set` `alPintar`. Cada paso agrega las suyas: la lista, los subtítulos sobre el video, la línea de tiempo, el editor. Ninguna parte tiene que saber de las otras.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="22-editor-de-subtitulos" slug="editor-de-subtitulos">
+
+Los subtítulos, sus tiempos y la lista.
+
+**Los tiempos** van en segundos (`12.2`), redondeados al milésimo con `redondear()`. Sin redondear, `12.2 + 0.1` da `12.299999999999999` ([Números](/fundamentos/numeros)), y en el `.vtt` saldría mal.
+
+- `formatoVTT(12.2)` los escribe como el archivo: `00:00:12.200`.
+- `formatoCorto(12.2)` los escribe para la lista: `0:12,2`.
+- `leerTiempo(texto)` entiende lo que escribe una persona (`12,5`, `0:12,5`, `00:00:12.500`) y devuelve los segundos, o `null`. Va de izquierda a derecha: cada parte multiplica lo anterior por 60 y se suma.
+
+**La clase `Subtitulo`** guarda `inicio`, `fin` y `texto`, y un `id` que no se repite. El texto va escrito como en el `.vtt`, con `<b>` y `<i>`. Tiene tres getters:
+
+- `duracion`;
+- `plano`, el texto como se lee, sin etiquetas;
+- `letrasPorSegundo`, que mide si alcanza a leerse: lo cómodo es hasta 17.
+
+**`cruces()`** encuentra los que se pisan: ordenados por inicio, uno se cruza con los siguientes mientras ellos empiecen antes de que él termine. Devuelve los que se cruzan y las **zonas** donde se pisan.
+
+**`porCadaSub()`** pone un elemento por subtítulo en un contenedor. En vez de borrar todo y volver a crearlo, **reusa** los elementos que ya estaban: así no se pierde el foco del teclado, ni el arrastre del paso 5. Solo crea los nuevos, saca los que ya no están y mueve los que cambiaron de lugar.
+
+`pintarLista()` la usa para las viñetas, y `cargarEjemplo()` arma los siete del ejemplo y elige el 5.
+
+<Comprueba>
+
+A la izquierda aparecen las siete viñetas, el 4 y el 5 con SE CRUZA y el 5 en amarillo. Un clic en otra la elige. En la consola:
+
+```js
+formatoVTT(3725.5)            // "01:02:05.500"
+leerTiempo('0:12,5')          // 12.5
+estado.subs[4].letrasPorSegundo.toFixed(1)   // "14.8"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `replace(',', '.')` cambia solo la primera coma: justo lo que hace falta para `0:12,5`.
+- La lista no ordena sola: después de cambiar un tiempo hay que llamar a `ordenar()`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="22-editor-de-subtitulos" slug="editor-de-subtitulos">
+
+El video, y los subtítulos encima.
+
+**La pista de texto.** `video.addTextTrack('subtitles', …)` la crea, y en modo `'hidden'` el navegador la sincroniza sin dibujarla. `sincronizarPista()` la mantiene igual a `estado.subs`:
+
+- saca los `VTTCue` de los subtítulos que ya no están;
+- crea uno por cada subtítulo nuevo;
+- actualiza `startTime`, `endTime` y `text` de los que cambiaron.
+
+**`pintarEncima()`** dibuja los subtítulos de este momento sobre el video, cada uno con `getCueAsHTML()`. Se llama con `cuechange` (cuando uno entra o sale), con `seeked` (cuando saltas a otro segundo) y desde `pintar()`. Si hay dos a la vez, los dos llevan el borde punteado.
+
+**Los controles:** «Reproducir» alterna entre `play()` y `pause()`. Los eventos `play` y `pause` cambian el ícono y el texto del botón, así también cambia cuando el video termina solo. `alCuadro` es un `Set` de tareas que corren en cada cuadro de la pantalla, con `requestAnimationFrame`: por ahora, el reloj.
+
+**Tu video:** «Abrir un video» abre un `<input type="file">` escondido. `URL.createObjectURL(archivo)` da un enlace al archivo que vive mientras la página esté abierta: el video **no se sube a ningún lado** ([Archivos en el navegador](/navegador/archivos)). Antes de crear uno nuevo, `revokeObjectURL` suelta el anterior.
+
+**`medirDuracion()`** lee cuánto dura el video al llegar `loadedmetadata`. Hay una trampa: los WebM que arma `MediaRecorder` (como los del proyecto 21) no dicen cuánto duran, y `video.duration` da `Infinity`. Si le pides ir al segundo mil millones, el navegador recorre el archivo, encuentra el final y avisa con `durationchange`.
+
+<Comprueba>
+
+Sobre el video se ven los subtítulos 4 y 5, con «por fin» en negrita. Reproduce: van cambiando solos. En la consola:
+
+```js
+pista.cues.length             // 7
+estado.subs[0].texto = 'Hola <i>gente</i>'; irA(2); pintar();   // arriba del video, «gente» en cursiva
+```
+
+Recarga para volver al ejemplo.
+
+</Comprueba>
+
+<Pistas>
+
+- `play()` devuelve una promesa que falla si el navegador no deja reproducir. El `.catch(() => {})` evita el error rojo en la consola.
+- El `if (video.readyState >= 1)` del final cubre el caso en que el video ya cargó antes de que corriera este código: entonces `loadedmetadata` no vuelve a llegar.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="22-editor-de-subtitulos" slug="editor-de-subtitulos">
+
+La línea de tiempo.
+
+**La escala:** `linea.pxPorSegundo` dice cuántos píxeles mide un segundo. Con zoom 1, el video entero entra en el ancho de la pista. `aX(segundos)` y `aSegundos(x)` pasan de uno a otro, con un `MARGEN` antes del segundo 0 para que se vea la colita del primer globo.
+
+**La regla** pone un número cada tantos segundos: el primer paso de `PASOS_REGLA` que deje 70 píxeles o más entre número y número. Entre dos números va una marca corta.
+
+**Los globos** son botones, creados con `porCadaSub`. Cada uno se ubica con `left` y `width`, en píxeles. El que se cruza con el anterior baja a la segunda fila (`filasDeGlobos`), así se ven los dos. La colita sale del borde izquierdo y marca el segundo en que empieza: es CSS, con `::before` y `::after`.
+
+**Las zonas** marcan, con un rayado cruzado, dónde se pisan dos subtítulos. Se ven aunque no se distingan los colores.
+
+**El cabezal** sigue al video en cada cuadro (`alCuadro`). Mientras se reproduce, si se sale de la vista, la pista se desplaza para acompañarlo (`seguirCabezal`). También lo hace `irA`, con una línea que se agrega en este paso.
+
+**Para navegar:**
+
+- un clic en la regla, las fotos o la onda lleva el video ahí;
+- un clic en un globo lo elige;
+- `+` y `−` cambian el zoom, que nunca deja la línea en más de 30.000 píxeles (un canvas más ancho ya no se dibuja);
+- la rueda del mouse desplaza la pista de lado, y con Ctrl acerca o aleja.
+
+Para que la rueda no mueva la página, el oyente se registra con `{ passive: false }`: si no, el navegador no deja llamar a `preventDefault()`.
+
+<Comprueba>
+
+Abajo aparecen los siete globos, el 5 en amarillo y en la segunda fila, y un rayado rosa donde se pisa con el 4. El cabezal se mueve cuando reproduces. Un clic en la regla salta el video. Con `+`, la línea se acerca y aparece la barra para desplazarla.
+
+</Comprueba>
+
+<Pistas>
+
+- `ResizeObserver` vuelve a medir la línea cuando cambia el tamaño de la ventana: el zoom 1 siempre es «el video entero».
+- `translate` (la propiedad de CSS) mueve el cabezal sin que el navegador tenga que volver a calcular el resto de la página.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="22-editor-de-subtitulos" slug="editor-de-subtitulos">
+
+Las miniaturas y la onda del sonido.
+
+**Las miniaturas** salen del video mismo, con un **segundo `<video>`** que nadie ve (`muestras`): sacarle fotos al de verdad lo haría saltar mientras lo miras. `capturarCuadros()` lo lleva a un segundo, espera `seeked` y dibuja ese cuadro en un canvas chico de 128 × 72. Saca una por segundo, entre 8 y 60.
+
+- `esperar(elemento, evento)` convierte un evento en una promesa, para escribirlo con `await`.
+- Si mientras tanto se abre otro video, `tanda` cambia y la tanda vieja se abandona.
+
+`pintarMiniaturas()` llena el canvas de la línea: para cada lugar elige la foto más cercana y la dibuja con `cubrir()`. `prepararLienzo()` le da al canvas el tamaño que ocupa en la página, con más píxeles en pantallas de alta densidad ([Canvas y SVG](/navegador/canvas-y-svg)).
+
+**La onda:**
+
+- `decodeAudioData` decodifica el sonido del archivo entero y devuelve un `AudioBuffer`. En él, cada canal es un arreglo de números de -1 a 1, miles por segundo.
+- `picosDe()` guarda el más fuerte de cada cincuentavo de segundo, escalado para que el mayor sea 1.
+- Para tu video, `leerOnda(archivo)` lee el archivo con `arrayBuffer()`.
+- El ejemplo trae sus picos escritos en `ejemplos.js`, porque con doble clic (`file://`) no se puede leer otro archivo: `leerPicos()` los convierte.
+
+`pintarOnda()` dibuja una barra cada 3 píxeles. Donde hay un subtítulo, la barra va encendida, y donde no, apagada: así se ve si **alguien habla y le falta su subtítulo**.
+
+<Comprueba>
+
+La fila de arriba de la línea se llena de fotos del video, de a poco, y abajo aparece la onda: encendida bajo cada globo y apagada entre uno y otro. En la consola:
+
+```js
+cuadros.length         // 24
+estado.picos.length    // 1200: 50 por segundo, durante 24 segundos
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `decodeAudioData` necesita un `AudioContext`, pero no hace falta que suene: un `OfflineAudioContext` de una muestra alcanza, y no pide permiso para reproducir.
+- Un video sin sonido hace fallar `decodeAudioData`. Por eso va en un `try`: la línea queda sin onda y todo lo demás sigue.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="22-editor-de-subtitulos" slug="editor-de-subtitulos">
+
+Mover y estirar los globos.
+
+**El arrastre** usa Pointer Events, que funcionan igual con el mouse, un dedo o un lápiz ([Arrastrar y soltar](/navegador/arrastrar-y-soltar)):
+
+- **`pointerdown`** anota qué se agarró: el globo entero (`'mover'`) o uno de sus bordes. Cada globo tiene dos asas invisibles, `<i class="asa">`, con `data-lado="inicio"` o `"fin"`. También anota dónde estaba el puntero y los tiempos de antes. `setPointerCapture` hace que los movimientos le sigan llegando al globo aunque el puntero se salga de él.
+- **`pointermove`** convierte los píxeles movidos en segundos y cambia el subtítulo. Un movimiento de menos de 4 píxeles todavía es un clic.
+- **`pointerup`** termina. Recién ahí se reordena la lista: mover el globo en el DOM a mitad del arrastre le quitaría la captura. Después el video salta al borde que moviste, para que veas con qué cuadro empieza o termina.
+- **`pointercancel`** (por ejemplo, si el sistema interrumpe el toque) devuelve el subtítulo a como estaba.
+
+**Los límites:** nada sale del video, y un subtítulo dura por lo menos `MINIMO` (0,3 s). Estirar el final hacia atrás se detiene ahí.
+
+**El imán:** `pegar()` redondea a 0,05 s, salvo que el borde esté a 8 píxeles o menos de otro borde o del cabezal. Ahí se pega. Al mover el globo entero, se pega por el principio o, si no, por el final. Así es fácil dejar un subtítulo justo pegado al siguiente, sin cruzarse.
+
+**Con el teclado:** sobre un globo, `←` y `→` lo mueven 0,1 s, y con Mayúsculas estiran su final. `stopPropagation()` evita que esas flechas lleguen a los atajos del paso 7, que mueven el video.
+
+En el clic del paso 3 se agrega una línea: si el clic viene después de un arrastre, no cuenta. `evento.detail` es 0 cuando el «clic» viene del teclado (Enter o Espacio sobre el botón), y ese sí cuenta.
+
+<Comprueba>
+
+Arrastra el globo 6 hacia la izquierda, hasta el 5: su borde se pega al final del 5. Estira el final de un globo hacia atrás: no baja de 0,3 s. Arrastra el 5 un poco a la derecha, hasta que el rayado desaparezca: el aviso SE CRUZA se va de la lista.
+
+</Comprueba>
+
+<Pistas>
+
+- El CSS de los globos tiene `touch-action: none`: sin eso, en un teléfono, arrastrar un globo desplazaría la página.
+- Al mover un globo con las flechas puede cambiar de lugar en la lista. El navegador le quita el foco a un elemento que se mueve en el DOM, y por eso se lo devolvemos con `focus()`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="22-editor-de-subtitulos" slug="editor-de-subtitulos">
+
+Escribir el texto, con negrita y cursiva.
+
+**Las letras.** `letrasDe(nodo)` recorre cualquier nodo y devuelve una lista: `{ c: '¡', b: false, i: false }` por cada letra.
+
+- Dentro de un `<b>` o un `<strong>`, `b` es `true`; dentro de un `<i>` o un `<em>`, `i`.
+- Un `<br>` es un salto de línea (`'\n'`), y un `<div>` también empieza una línea: es lo que mete Chrome.
+- El espacio «que no corta» (` `), que el navegador pone al escribir dos espacios, pasa a ser un espacio normal.
+
+Con letras se hace todo lo demás:
+
+- **`letrasDeVTT(texto)`** lee un texto del `.vtt` con el lector del propio navegador: `new VTTCue(0, 1, texto).getCueAsHTML()`.
+- **`vttDeLetras(letras)`** lo escribe de vuelta. Primero lo limpia (`limpiarLetras`: sin espacios de más ni líneas vacías), después junta las letras seguidas con el mismo estilo y las envuelve en `<b>` o `<i>`. Escapa `&`, `<` y `>`.
+- **`dibujarLetras(letras)`** las pone en el editor: un nodo de texto por tramo, envuelto en `<b>` o `<i>`, y un `<br>` por salto de línea.
+
+**La selección**, como números ([Texto editable y selección](/navegador/texto-editable)):
+
+- `posicion(nodo, offset)` cuenta las letras desde el principio del editor hasta ese punto: arma un `Range` hasta ahí, lo copia con `cloneContents()` y le pasa `letrasDe`.
+- `puntoEn(indice)` hace lo contrario: recorre el editor con un `TreeWalker` hasta la letra número `indice`.
+- `seleccionar(desde, hasta)` usa los dos para volver a poner la selección.
+
+**`alternar('b')`** pone o saca la negrita:
+
+1. lee las letras y la selección;
+2. si no hay nada seleccionado, toma la palabra donde está el cursor;
+3. si todas las elegidas ya tenían negrita, se la saca, y si no, se la pone;
+4. dibuja, vuelve a poner la selección y guarda el texto.
+
+**Lo que el navegador haría solo** se intercepta:
+
+- `Ctrl+B` y `Ctrl+I` llegan como `keydown`, y llaman a `alternar`;
+- en `beforeinput`, los formatos que no existen en un `.vtt` (subrayado, colores) se cancelan;
+- Enter escribe un `'\n'`, en vez de un `<div>` nuevo;
+- al pegar, solo entra el texto plano, con `escribir()`.
+
+**`leerEditor()`**, con cada `input`, pasa el texto al subtítulo. `pintarEditor()` muestra el subtítulo elegido, pero vuelve a dibujar el texto **solo si cambió por otro lado** (otro subtítulo elegido, o un `.vtt` abierto): si lo dibujara mientras escribes, perderías el cursor.
+
+**Los tiempos** se pueden escribir: `cambiarTiempo()` los lee con `leerTiempo` y los rechaza si no se entienden, si quedan fuera del video o si el subtítulo dura menos de 0,3 s. **Los avisos** salen de `avisosDe(sub)`: que se pisa con otro (y por cuánto), que está vacío, que se lee rápido, que dura menos de un segundo o que tiene más de dos líneas.
+
+<Comprueba>
+
+A la derecha aparece el subtítulo 5, con «por fin» en negrita y el aviso de que se pisa con el 4. Selecciona «antes» y aprieta Ctrl+B: se pone en negrita en el editor, en la lista y sobre el video. Con el cursor dentro de una palabra, Ctrl+I la pone en cursiva entera. Cambia «Termina» a `13,4`: el aviso dice que se lee muy rápido.
+
+</Comprueba>
+
+<Pistas>
+
+- Los botones B e I cancelan su `pointerdown`: si no, al apretarlos el editor perdería la selección antes de que llegue el clic.
+- `letrasDe` usa `split('')`, que cuenta como el navegador cuenta los offsets de una selección. Un emoji vale dos, en los dos lados, y las cuentas coinciden.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="22-editor-de-subtitulos" slug="editor-de-subtitulos">
+
+Los atajos J, K y L, y crear, dividir y borrar.
+
+**J, K y L** son los atajos de los editores de video profesionales:
+
+- **L** avanza, y otra vez va más rápido: ×2, ×4 (con `playbackRate`).
+- **K** frena.
+- **J** retrocede, y otra vez más rápido.
+
+`velocidad` lo guarda: positiva hacia adelante, negativa hacia atrás, 0 quieto.
+
+**Hacia atrás** un video no se reproduce: `playbackRate` negativo no funciona en casi ningún navegador. En cada cuadro, `haciaAtras` baja un poco y el video salta ahí. Si todavía está buscando el cuadro anterior (`video.seeking`), esperamos al siguiente.
+
+**Los eventos llegan después.** Si apretaste L y enseguida K y J, el `play` del primer L llega cuando ya ibas hacia atrás. Por eso los oyentes de `play` y `pause` miran si el video sigue en ese estado: si no, el evento ya no vale.
+
+**Más atajos**, en un solo `keydown` del documento:
+
+- **Enter** crea un subtítulo donde está el video (`nuevoAqui`). Dura 2 segundos, o menos si el siguiente empieza antes, y deja el cursor en el editor para escribir. **Esc** sale.
+- **I** y **O** hacen empezar o terminar el elegido donde está el video.
+- **Supr** lo borra.
+- **←** y **→** mueven el video un décimo de segundo (con Mayúsculas, uno).
+- **Espacio** reproduce o frena.
+
+Ninguno se activa mientras escribes en el editor o en un campo, y Enter y Espacio tampoco sobre un botón: ahí son del botón.
+
+**`dividir()`** parte el elegido en dos donde está el video (o por la mitad), y reparte el texto en la misma proporción, cortando en el espacio más cercano.
+
+<Comprueba>
+
+Aprieta L: el video avanza. L otra vez: arriba a la derecha dice ×2. K lo frena, y J lo hace retroceder. Lleva el video a un lugar sin subtítulo y aprieta Enter: aparece un globo nuevo y el cursor queda en el editor. Escribe, aprieta Esc y después Supr: se borra.
+
+</Comprueba>
+
+<Pistas>
+
+- Las teclas se comparan en minúsculas (`evento.key.toLowerCase()`): con Bloq Mayús activado, J llega como `'J'`.
+- Mantener apretada la L repetiría el evento y llegaría a ×4 al instante: `evento.repeat` lo evita.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="22-editor-de-subtitulos" slug="editor-de-subtitulos">
+
+Descargar el .vtt, abrir uno, y guardar solo.
+
+**`armarVTT()`** escribe el archivo: `WEBVTT`, una línea vacía y un bloque por subtítulo con texto, numerados desde 1. Los vacíos quedan afuera, y `descargar()` avisa cuántos. La descarga es un `Blob` de tipo `text/vtt`, un enlace con `URL.createObjectURL` y el atributo `download`, que pone el nombre del video con `.vtt`. Ctrl+S también descarga: su `preventDefault()` evita que el navegador guarde la página.
+
+**`leerVTT(texto)`** lee uno:
+
+- quita la marca `﻿` que ponen algunos editores al principio, y pasa los saltos de línea de Windows (`\r\n`) a `\n`;
+- si no empieza con `WEBVTT`, no es un `.vtt`;
+- separa los bloques por las líneas vacías y busca en cada uno la línea con `-->`. Los bloques sin flecha (`NOTE`, `STYLE`) no son subtítulos;
+- lee los dos tiempos, sin las opciones de posición que pueden venir después (`align:start`), y salta los que no se entienden o terminan antes de empezar;
+- el texto pasa por letras: de lo que traiga, solo quedan la negrita y la cursiva ([Seguridad](/navegador/seguridad)).
+
+**Guardar solo:** `guardar()` está en `alPintar`, así que cada cambio queda en `localStorage` ([Guardar datos](/navegador/guardar-datos)). La clave es el nombre y el tamaño del video: si mañana abres el mismo archivo, `recuperar()` trae tus subtítulos. Lo guardado se revisa como si viniera de afuera: tiempos que sean números, y el texto otra vez por letras.
+
+<Comprueba>
+
+«Descargar .vtt» baja `diario-sur.vtt`: ábrelo con el bloc de notas. Cambia un texto y recarga: el cambio sigue ahí. «Abrir un .vtt» con el archivo que bajaste lo vuelve a cargar igual. En la consola:
+
+```js
+console.log(armarVTT())   // WEBVTT, y los siete bloques
+```
+
+Para volver al ejemplo original: `localStorage.removeItem('globo:ejemplo')` y recarga.
+
+</Comprueba>
+
+<Pistas>
+
+- El `setTimeout` antes de `revokeObjectURL` le da tiempo al navegador a empezar la descarga.
+- `localStorage.setItem` puede fallar si no hay lugar o si el navegador lo bloquea: va en un `try` para que el editor siga funcionando igual.
+
+</Pistas>
+
+</Paso>
+
+<Nota tipo="ojo">
+**En Firefox, un WebM grabado con MediaRecorder no deja saltar a otro segundo.** Esos archivos no traen índice (los «Cues» del formato), y Firefox se queda buscando. El video de ejemplo sí trae índice. Con los tuyos, ábrelos en Chrome o en Edge, o conviértelos a MP4.
+</Nota>
+
+## Lo que aprendiste
+
+- El formato **WebVTT**, y a escribirlo y leerlo.
+- Las **pistas de texto** del video: `addTextTrack`, `VTTCue`, `cuechange` y `getCueAsHTML` para convertir texto en nodos sin peligro.
+- A dibujar una **línea de tiempo** con escala y zoom, a sacar **miniaturas** con un segundo video y a dibujar la **onda** con `decodeAudioData`.
+- **Pointer Events** con `setPointerCapture` para mover y estirar, con imán y con teclado.
+- Un editor con **contenteditable** que no depende del HTML que arma el navegador: letras, `Range`, `TreeWalker` y `beforeinput`.
+- Los atajos **J, K y L**, y a reproducir hacia atrás con `requestAnimationFrame`.
+- A **descargar**, **abrir** y **guardar** solo, revisando siempre lo que viene de afuera.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Deshacer:** guardar una copia de `estado.subs` antes de cada cambio, en una pila, y volver a la anterior con Ctrl+Z.
+- **Exportar en .srt:** es casi el mismo formato. No lleva la línea `WEBVTT`, y los milisegundos van con coma: `00:00:12,200`.
+- **Que los globos empujen:** al arrastrar uno contra el siguiente, en vez de pisarlo, que lo corra.
