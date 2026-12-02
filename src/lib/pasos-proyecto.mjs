@@ -10,16 +10,28 @@
 //
 // Con eso se puede armar el archivo tal como queda después de cualquier paso (para el esqueleto
 // inicial y para verificar), y lo que hay que escribir en cada paso (para la guía).
+//
+// Modo «arreglar» (la cabecera tiene la línea «// MODO: arreglar»): el proyecto empieza con la app
+// entera, rota a propósito, y cada paso cambia líneas en vez de escribir un bloque nuevo.
+//   - Todo el código está desde el principio (paso 0), sin las marcas de los pasos.
+//   - «// ANTES DEL PASO m: código» es una línea rota: está en el archivo hasta el paso m, y en
+//     final/ queda como comentario, para ver qué había antes.
+//   - Una línea que termina en «// PASO m» es la que la arregla: aparece en el paso m.
+//   - Los bloques «// PASO n: título» solo dan el título de cada paso y ordenan el archivo.
 // Lo usan la página de la guía (Astro) y herramientas/proyectos.mjs (Node).
 
 const INICIO = /^\/\/ PASO (\d+): (.*)$/;
 const FIN = /^\/\/ FIN PASO (\d+)\s*$/;
 const ARRANQUE = /^\/\/ ARRANQUE \(desde el PASO (\d+)\)/;
 const ETIQUETA = /\s*\/\/ PASO (\d+)\s*$/;
-const FUNCION = /^(?:async\s+)?function\s+([\w$]+)\s*\(/;
+const FUNCION = /^(?:async\s+)?function\s*\*?\s*([\w$]+)\s*\(/;
+const MODO = /^\/\/ MODO: arreglar\s*$/;
+const ANTES = /^(\s*)\/\/ ANTES DEL PASO (\d+): (.*)$/;
 
 /** Separa una línea en su texto y el paso en que se agrega (si lo dice su etiqueta) */
 function linea(texto, pasoDelBloque) {
+  const antes = texto.match(ANTES);
+  if (antes) return { texto: antes[1] + antes[3], paso: 0, hasta: Number(antes[2]) };
   const m = texto.match(ETIQUETA);
   return m ? { texto: texto.slice(0, m.index), paso: Number(m[1]) } : { texto, paso: pasoDelBloque };
 }
@@ -30,6 +42,7 @@ export function analizar(fuente) {
   const bloques = [];
   let arranque = null;
   let actual = null;
+  const arreglar = lineas.some((t) => MODO.test(t));
   for (const texto of lineas) {
     const inicio = texto.match(INICIO);
     const fin = texto.match(FIN);
@@ -44,13 +57,14 @@ export function analizar(fuente) {
       arranque = { desde: Number(arr[1]), encabezado: texto, lineas: [] };
       actual = null;
     } else if (actual) {
-      // Los comentarios del principio del bloque son su explicación
-      if (!actual.lineas.length && /^\/\/( |$)/.test(texto)) actual.explicacion.push(texto);
-      else actual.lineas.push(linea(texto, actual.n));
+      // Los comentarios del principio del bloque son su explicación (al arreglar, todo es código)
+      if (!arreglar && !actual.lineas.length && /^\/\/( |$)/.test(texto)) actual.explicacion.push(texto);
+      else actual.lineas.push(linea(texto, arreglar ? 0 : actual.n));
     } else if (arranque) {
-      arranque.lineas.push(linea(texto, arranque.desde));
+      arranque.lineas.push(linea(texto, arreglar ? 0 : arranque.desde));
     } else if (!bloques.length) {
-      cabecera.push(texto);
+      if (arreglar && !MODO.test(texto)) cabecera.push(linea(texto, 0));
+      else if (!arreglar) cabecera.push(texto);
     } else if (texto.trim()) {
       throw new Error(`Hay código fuera de un PASO: «${texto}»`);
     }
@@ -62,8 +76,11 @@ export function analizar(fuente) {
     while (b.lineas.length && !b.lineas[0].texto.trim()) b.lineas.shift();
     while (b.lineas.length && !b.lineas.at(-1).texto.trim()) b.lineas.pop();
   });
-  return { cabecera, bloques, arranque };
+  return { cabecera, bloques, arranque, arreglar };
 }
+
+/** ¿La línea está en el archivo después del paso k? */
+const visible = (l, k) => l.paso <= k && !(l.hasta <= k);
 
 /** Quita la sangría común (las líneas de un if que todavía no existe quedan sin sangrar) */
 function desangrar(textos) {
@@ -82,6 +99,7 @@ function lineasArranque(an, k) {
  * cada bloque conserva solo su título y su explicación.
  */
 export function archivoEnPaso(an, k) {
+  if (an.arreglar) return archivoArreglado(an, k);
   const salida = [...an.cabecera];
   for (const b of an.bloques) {
     salida.push(b.encabezado, ...b.explicacion);
@@ -95,6 +113,52 @@ export function archivoEnPaso(an, k) {
   return salida.join('\n').replace(/\n{3,}$/, '\n').replace(/\n*$/, '\n');
 }
 
+/** Al arreglar: el archivo entero tal como queda después del paso k, sin las marcas de los pasos */
+function archivoArreglado(an, k) {
+  const partes = [an.cabecera, ...an.bloques.map((b) => b.lineas), an.arranque?.lineas ?? []]
+    .map((ls) => ls.filter((l) => visible(l, k)).map((l) => l.texto).join('\n').replace(/^\n+|\n+$/g, ''))
+    .filter(Boolean);
+  return partes.join('\n\n') + '\n';
+}
+
+/**
+ * Al arreglar, lo que cambia en el paso n: cada cambio muestra la parte del archivo que lo
+ * contiene (la función, la clase o la instrucción de nivel superior), con lo que se quita y lo nuevo.
+ */
+function cambiosArreglo(an, n) {
+  const todas = [...an.cabecera, ...an.bloques.flatMap((b) => b.lineas), ...(an.arranque?.lineas ?? [])];
+  // Las líneas que se ven en este paso: las de después, más las que se quitan ahora
+  const vistas = todas.filter((l) => visible(l, n) || l.hasta === n);
+  const nivel0 = (t) => t.trim() && !/^\s/.test(t);
+  const cambios = [];
+  const usados = new Set();
+  vistas.forEach((l, i) => {
+    if (l.paso !== n && l.hasta !== n) return;
+    // Sube hasta la instrucción de nivel superior que contiene la línea
+    let desde = i;
+    while (desde > 0 && !(nivel0(vistas[desde].texto) && !/^[}\])]/.test(vistas[desde].texto))) desde--;
+    if (usados.has(desde)) return;
+    usados.add(desde);
+    let hasta = desde;
+    if (/[{([]\s*$/.test(vistas[desde].texto)) {
+      hasta++;
+      while (hasta < vistas.length && !(nivel0(vistas[hasta].texto) && /^[}\])]/.test(vistas[hasta].texto))) hasta++;
+    } else {
+      // Una instrucción suelta: se muestran también sus vecinas que cambian
+      while (hasta + 1 < vistas.length && (vistas[hasta + 1].paso === n || vistas[hasta + 1].hasta === n)) hasta++;
+      for (let j = desde + 1; j <= hasta; j++) usados.add(j);
+    }
+    const primera = vistas[desde].texto;
+    const nombre = primera.match(FUNCION)?.[1];
+    const clase = primera.match(/^class\s+([\w$]+)/)?.[1];
+    cambios.push({
+      donde: nombre ? `${nombre}()` : clase ? `la clase ${clase}` : null,
+      lineas: recortar(vistas.slice(desde, hasta + 1).map((x) => ({ texto: x.texto, nueva: x.paso === n, quitada: x.hasta === n }))),
+    });
+  });
+  return cambios;
+}
+
 /**
  * Una función larga se muestra recortada: su primera línea, las líneas nuevas con dos de contexto
  * a cada lado y su cierre. Lo que se salta queda como «// …» con la sangría del código.
@@ -105,7 +169,7 @@ function recortar(lineas) {
   if (lineas.length <= LARGA) return lineas;
   const ver = new Set([0, lineas.length - 1]);
   lineas.forEach((l, i) => {
-    if (!l.nueva) return;
+    if (!l.nueva && !l.quitada) return;
     for (let j = i - CONTEXTO; j <= i + CONTEXTO; j++) if (j >= 0 && j < lineas.length) ver.add(j);
   });
   const salida = [];
@@ -132,6 +196,7 @@ function recortar(lineas) {
 export function paso(an, n) {
   const b = an.bloques.find((x) => x.n === n);
   if (!b) throw new Error(`No existe el PASO ${n}`);
+  if (an.arreglar) return { n, titulo: b.titulo, explicacion: [], codigo: '', cambios: cambiosArreglo(an, n), arreglar: true };
   const codigo = b.lineas.filter((l) => l.paso <= n).map((l) => l.texto).join('\n');
   const cambios = [];
 

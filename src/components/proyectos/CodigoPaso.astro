@@ -3,7 +3,7 @@
 // las líneas nuevas marcadas con «+». Las líneas omitidas («// …») no llevan número.
 import { resaltarLinea } from '../../lib/resaltar';
 
-interface Linea { texto: string; nueva?: boolean; omitido?: boolean }
+interface Linea { texto: string; nueva?: boolean; quitada?: boolean; omitido?: boolean }
 interface Props {
   lineas: Linea[];
   archivo?: string;
@@ -13,24 +13,27 @@ interface Props {
   marcar?: boolean;
 }
 const { lineas, archivo = 'app.js', copiar = true, marcar = false } = Astro.props;
-const texto = lineas.filter((l) => !l.omitido).map((l) => l.texto).join('\n');
+const texto = lineas.filter((l) => !l.omitido && !l.quitada).map((l) => l.texto).join('\n');
+const hayQuitadas = lineas.some((l) => l.quitada);
 // Se arma como un solo texto: dentro de un <pre>, cualquier espacio entre etiquetas se vería
 let numero = 0;
 const html = lineas
   .map((l) => {
     if (!l.omitido) numero++;
     const nueva = marcar && l.nueva;
-    const clase = ['l', nueva && 'nueva', l.omitido && 'omitido'].filter(Boolean).join(' ');
-    // En los cambios los números no ayudan (no son los del archivo): solo se marca lo nuevo
-    const marca = l.omitido ? '' : nueva ? '+' : marcar ? '' : String(numero);
-    return `<span class="${clase}"><i aria-hidden="true">${marca}</i>${nueva ? '<span class="sr-only">Nueva: </span>' : ''}${resaltarLinea(l.texto) || ' '}</span>`;
+    const quitada = marcar && l.quitada;
+    const clase = ['l', nueva && 'nueva', quitada && 'quitada', l.omitido && 'omitido'].filter(Boolean).join(' ');
+    // En los cambios los números no ayudan (no son los del archivo): solo se marca lo nuevo y lo que se quita
+    const marca = l.omitido ? '' : nueva ? '+' : quitada ? '−' : marcar ? '' : String(numero);
+    const aviso = nueva ? '<span class="sr-only">Nueva: </span>' : quitada ? '<span class="sr-only">Se quita: </span>' : '';
+    return `<span class="${clase}"><i aria-hidden="true">${marca}</i>${aviso}${resaltarLinea(l.texto) || ' '}</span>`;
   })
   .join('');
 ---
 <figure class="codigo-paso">
   <figcaption class="barra">
     <span class="archivo">{archivo}</span>
-    {marcar && <span class="leyenda"><b aria-hidden="true">+</b> líneas nuevas</span>}
+    {marcar && <span class="leyenda"><b aria-hidden="true">+</b> líneas nuevas{hayQuitadas && <> · <b class="menos" aria-hidden="true">−</b> líneas que se quitan</>}</span>}
     {copiar && (
       <button type="button" class="copiar" data-copiar-paso data-texto={texto}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 8.4h10v11.1h-10zM5.5 15.6V4.5h10" /></svg>
@@ -63,4 +66,7 @@ const html = lineas
   pre :global(.l.nueva) { background: rgba(196, 236, 140, 0.1); }
   pre :global(.l.nueva i) { color: var(--lima); opacity: 1; font-weight: 700; }
   pre :global(.l.omitido) { color: var(--chalk-45); }
+  pre :global(.l.quitada) { background: rgba(255, 110, 110, 0.12); text-decoration: line-through; text-decoration-color: rgba(255, 140, 140, 0.7); }
+  pre :global(.l.quitada i) { color: #ff8f8f; opacity: 1; font-weight: 700; text-decoration: none; }
+  .leyenda b.menos { color: #ff8f8f; }
 </style>

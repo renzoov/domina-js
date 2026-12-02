@@ -66,6 +66,18 @@ Cada paso tiene su lugar en \`${archivo}\`, entre \`// PASO n\` y \`// FIN PASO 
 ${modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 
+// Un proyecto para arreglar (// MODO: arreglar) empieza con la app entera, rota a propósito
+const LEEME_ARREGLAR = (titulo, slug, carpeta, archivo) => `# ${titulo}: el punto de partida
+
+La app ya está escrita, pero funciona mal a propósito: tiene fallas escondidas en \`${archivo}\`.
+Tú las encuentras con las DevTools (F12) y las arreglas, una por una, siguiendo la guía:
+https://domina-js.pages.dev/proyectos/${slug}
+
+Así queda cuando la arreglas: https://domina-js-proyectos.pages.dev/${carpeta}/final/
+
+Para verla, abre \`index.html\` con doble clic en tu navegador.
+`;
+
 /** ¿La página carga sus scripts como módulos? Entonces necesita servirse por http */
 const usaModulos = (dirFinal) => /type="module"/.test(readFileSync(join(dirFinal, 'index.html'), 'utf8'));
 /** ¿El app.js crea un Web Worker y lee archivos con fetch? fetch no funciona con file:// (un Worker solo, desde un Blob, sí) */
@@ -87,7 +99,7 @@ async function inicial(carpeta) {
   const an = analizar(readFileSync(join(final, archivo), 'utf8'));
   writeFileSync(join(destino, archivo), archivoEnPaso(an, 0));
   const titulo = readFileSync(join(base, 'README.md'), 'utf8').match(/^# \d+\. (.+)$/m)?.[1] ?? carpeta;
-  writeFileSync(join(destino, 'LEEME.md'), LEEME_INICIAL(titulo, slugDe(carpeta), carpeta, archivo, necesitaServidor(final)));
+  writeFileSync(join(destino, 'LEEME.md'), an.arreglar ? LEEME_ARREGLAR(titulo, slugDe(carpeta), carpeta, archivo) : LEEME_INICIAL(titulo, slugDe(carpeta), carpeta, archivo, necesitaServidor(final)));
   console.log(`${carpeta}: inicial/ armado (${an.bloques.length} pasos)`);
 }
 

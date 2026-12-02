@@ -117,7 +117,7 @@ export const proyectos: Proyecto[] = [
   { numero: 23, slug: 'auditor-de-accesibilidad', titulo: 'Auditor de accesibilidad', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'Un script que revisa cualquier página: alt, contraste, títulos fuera de orden.',
     temas: ['TreeWalker', 'Herencia', 'Shadow DOM'] },
-  { numero: 24, slug: 'la-aplicacion-rota', titulo: 'La aplicación rota', nivel: 'avanzado', tamano: 'chico',
+  { numero: 24, slug: 'la-aplicacion-rota', titulo: 'La aplicación rota', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'Funciona mal a propósito. Encuentra cada problema con las DevTools y arréglalo.',
     temas: ['DevTools', 'Memoria', 'Rendimiento'] },
   { numero: 25, slug: 'terminal', titulo: 'Terminal en el navegador', nivel: 'avanzado', tamano: 'chico',

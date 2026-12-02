@@ -1,0 +1,343 @@
+---
+slug: la-aplicacion-rota
+carpeta: 24-la-aplicacion-rota
+horas: 4
+intro: 'Sazón es un recetario con 512 recetas peruanas que <b>ya está escrito, pero funciona mal</b>: tiene ocho fallas escondidas. Esta vez no escribes una app: la <b>depuras</b>. Con las <b>DevTools</b> lees errores en la Consola, pausas el código en Fuentes, grabas la carga en Rendimiento y buscas fugas en Memoria. Cada falla tiene encima una <b>cinta de pintor</b>, y el <b>Parte de cocina</b> la mide antes y después: cuando la arreglas, la cinta se despega. <b>Todo el código ya está</b>: tú encuentras las 8 fallas y las arreglas.'
+lecciones: [herramientas/devtools, funciones/this, como-se-ejecuta-js/contextos-y-hoisting, objetos/prototipos, asincronia/async-await, navegador/rendimiento, como-se-ejecuta-js/memoria, colecciones/weakmap-y-weakset, asincronia/abortcontroller]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Depurar es un método, no suerte
+
+Cuando algo falla, lo primero que se hace es cambiar código al azar. Funciona a veces, y cuando funciona no sabes por qué. Las ocho fallas de Sazón se arreglan con el mismo método:
+
+1. **Reproducir:** encontrar los pasos exactos que muestran la falla, siempre.
+2. **Mirar:** abrir el panel de las DevTools que corresponde y leer lo que dice, sin adivinar.
+3. **Entender la causa:** no basta con saber dónde se rompe; hay que saber por qué.
+4. **Arreglar lo mínimo** y **medir de nuevo** para confirmar que se arregló, y que no se rompió otra cosa.
+
+Cada falla lleva una pista de dónde mirar ([Depurar con DevTools](/herramientas/devtools)):
+
+- **Consola:** los errores, con el archivo y la línea. Un clic en el enlace te lleva al código.
+- **Fuentes:** puntos de interrupción. El código se detiene en una línea y ves cuánto vale cada variable en ese momento.
+- **Rendimiento:** graba lo que hace el navegador cuadro por cuadro. Las tareas largas salen marcadas en rojo.
+- **Memoria:** fotos del montón (*heap snapshots*), con todo lo que sigue vivo en memoria y quién lo retiene.
+
+### Medir tu propio código: `performance.mark` y `measure`
+
+Para saber cuánto tarda una parte del código, se marcan dos momentos y se mide entre ellos. Las medidas salen en el panel Rendimiento, en la fila «Timings», y también se leen desde el código ([Rendimiento de la página](/navegador/rendimiento)):
+
+```js
+performance.mark('sazon:inicio');
+// … el trabajo …
+performance.measure('sazon:preparar', 'sazon:inicio');   // desde la marca hasta ahora
+
+performance.getEntriesByName('sazon:preparar')[0].duration   // en milisegundos
+```
+
+Sazón ya trae sus marcas. El Parte de cocina las lee con un `PerformanceObserver`, que avisa cada vez que se crea una medida.
+
+### El diseño forzado
+
+El navegador no calcula la posición de las cosas cada vez que cambias el DOM: junta los cambios y los calcula una vez, antes de pintar. Pero si **lees** un tamaño (`offsetWidth`, `getBoundingClientRect()`) después de **escribir** un estilo, tiene que calcularlo todo ahí mismo para darte un número correcto. Eso es un **diseño forzado** (*forced reflow*). Una vez no pasa nada. Quinientas veces seguidas, en un bucle que lee y escribe intercalado, es un tirón que se nota.
+
+### Fugas de memoria en JavaScript
+
+JavaScript libera solo la memoria de lo que ya nadie puede alcanzar ([Memoria y recolector de basura](/como-se-ejecuta-js/memoria)). Una **fuga** es algo que ya no sirve, pero que sigue alcanzable. Las dos más comunes en el navegador son:
+
+- un **oyente** que se agrega cada vez y nunca se quita: la función, y todo lo que ve su clausura, queda vivo;
+- una **caché** (un `Map`, un arreglo) que guarda elementos que ya se sacaron de la página. En Memoria salen como **«Detached»**: nodos desconectados.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Abre `index.html` con doble clic.** No necesita servidor.
+3. **Abre las DevTools** con F12. La guía usa los nombres de los paneles de Chrome y Edge; Firefox y Safari tienen los mismos, con otros nombres.
+4. **Aprieta «Medir todo»** en el Parte de cocina, a la derecha. Mide las ocho fallas y anota cómo estaba cada una. Al terminar cada paso, guarda `app.js`, recarga la página y aprieta **«Medir otra vez»** en esa falla.
+
+En la carpeta hay tres scripts:
+
+- **`app.js`** es Sazón. Ahí están las ocho fallas, y es **el único archivo que vas a cambiar**.
+- **`datos.js`** tiene las 512 recetas y un «servidor» de mentira para los comentarios, que a veces falla, como una red de verdad.
+- **`parte.js`** es el Parte de cocina: el panel que mide y las cintas. Va antes que `app.js` para contar los errores y los oyentes desde el principio.
+
+<Nota tipo="consejo">
+**Las fallas no se esconden en `datos.js` ni en `parte.js`**, aunque el error pase por ahí. Si la Consola te lleva a uno de ellos, mira la pila de llamadas (*call stack*): la línea de `app.js` que llamó es la que hay que arreglar.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="24-la-aplicacion-rota" slug="la-aplicacion-rota">
+
+**El síntoma:** abres una receta, aprietas «Guardar», y no pasa nada.
+
+**Dónde mirar:** en la **Consola**. Aprieta «Guardar» con ella abierta:
+
+```
+Uncaught TypeError: Cannot read properties of undefined (reading 'has')
+    at HTMLButtonElement.alternar (app.js)
+```
+
+Un clic en `app.js` te lleva a la línea: `this.ids.has(id)`, dentro de `alternar()`. El error dice que `this.ids` es `undefined`. Pero `ids` se crea en el constructor… ¿qué vale `this` ahí? Fíjate en el final del mensaje: **`HTMLButtonElement`**.
+
+**La causa:** `favoritas.alternar` le pasa a `addEventListener` **la función sola**, sin el objeto ([this](/funciones/this)). Cuando el botón la llama, `this` es el botón, no `favoritas`. El botón no tiene `ids`.
+
+**El arreglo:** en `conectarGuardar()`, pasa una función flecha que llame al método sobre su objeto: `() => favoritas.alternar()`. Así `alternar` se llama «con punto», y `this` es `favoritas`.
+
+<Comprueba>
+
+Aprieta «Guardar»: dice «Guardada» y aparece un 1 en Favoritas. En la Consola no sale ningún error, y en el Parte, «Medir otra vez» deja la 1 en verde.
+
+</Comprueba>
+
+<Pistas>
+
+- Para ver `this` sin adivinar, pon un punto de interrupción en la primera línea de `alternar()` (un clic en el número de línea, en Fuentes) y aprieta «Guardar». En el panel de la derecha, «Scope», aparece `this`.
+- Otra forma de arreglarlo: `favoritas.alternar.bind(favoritas)`. Hace lo mismo, pero la flecha se lee más fácil.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="24-la-aplicacion-rota" slug="la-aplicacion-rota">
+
+**El síntoma:** guarda una receta y ve a **Favoritas**: dice que todavía no guardaste ninguna, y la receta no aparece.
+
+**Dónde mirar:** en la **Consola**, otra vez:
+
+```
+Uncaught ReferenceError: Cannot access 'guardadas' before initialization
+    at pintarFavoritas (app.js)
+```
+
+**La causa:** en `pintarFavoritas()`, la primera línea usa `guardadas.length` para el título, y `guardadas` se declara con `const` **en la línea siguiente**. Una variable `let` o `const` existe desde el principio de su bloque, pero no se puede tocar hasta que se ejecuta su declaración. Ese tramo se llama **zona muerta temporal** ([Contextos de ejecución y hoisting](/como-se-ejecuta-js/contextos-y-hoisting)). Con `var` no habría error: valdría `undefined`, y el fallo sería más difícil de encontrar.
+
+**El arreglo:** mueve la línea del título debajo de la declaración de `guardadas`.
+
+<Comprueba>
+
+Guarda una receta y ve a Favoritas: el título dice «Favoritas · 1» y la receta aparece. El Parte deja la 2 en verde.
+
+</Comprueba>
+
+<Pistas>
+
+- El mensaje distingue dos casos: *«is not defined»* es una variable que no existe; *«before initialization»* es una que existe, pero todavía no llegó a su declaración.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="24-la-aplicacion-rota" slug="la-aplicacion-rota">
+
+**El síntoma:** abres una receta y el último ingrediente es… código: `function () { return [...new Set(this)]; }`.
+
+**Dónde mirar:** esta vez no hay error, así que la Consola no ayuda. En **Fuentes**, abre `app.js` y busca `pintarIngredientes`. Haz clic derecho en el número de la línea que agrega cada `li` y elige **«Agregar punto de interrupción condicional»**. Escribe la condición:
+
+```js
+typeof ingrediente !== 'string'
+```
+
+Abre una receta: el código se detiene solo con el ingrediente raro. En «Scope», `i` vale `"sinRepetidos"`.
+
+**La causa:** son dos errores que se juntan:
+
+- Arriba, en los ayudantes, alguien agregó un método a **todos los arreglos**: `Array.prototype.sinRepetidos = …` ([Prototipos](/objetos/prototipos)). Una propiedad agregada así es **enumerable**.
+- `for…in` recorre las claves enumerables de un objeto, **también las que hereda** de su prototipo. En un arreglo trae `"0"`, `"1"`… y después `"sinRepetidos"`.
+
+**El arreglo:**
+
+- Borra el método de `Array.prototype` y escríbelo como una función común: `sinRepetidos(lista)`.
+- En `palabrasDe()`, que lo usaba, llama a la función: `sinRepetidos(palabras)`.
+- En `pintarIngredientes()`, recorre los valores con `for…of`, que es lo que corresponde a un arreglo ([Bucles](/control-de-flujo/bucles)).
+
+<Comprueba>
+
+La receta muestra solo sus ingredientes, ni uno más. En la Consola, `[].sinRepetidos` da `undefined`. El Parte deja la 3 en verde.
+
+</Comprueba>
+
+<Pistas>
+
+- Con arreglar uno solo de los dos errores alcanzaría para que no se vea, pero la otra mitad quedaría esperando: otra librería que toque `Array.prototype`, u otro `for…in` sobre un arreglo.
+- Por eso no se agregan métodos a los prototipos que no son tuyos. Cuando el lenguaje sumó métodos nuevos a los arreglos, algunos tuvieron que cambiar de nombre porque una librería vieja ya usaba ese nombre.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="24-la-aplicacion-rota" slug="la-aplicacion-rota">
+
+**El síntoma:** en algunas recetas los comentarios se quedan en «Cargando comentarios…» para siempre. Prueba con la de Causa limeña de Rosa, la cuarta de la grilla.
+
+**Dónde mirar:** en la **Consola** aparece un error rojo con un detalle importante:
+
+```
+Uncaught (in promise) Error: La red falló
+    at datos.js
+```
+
+*«in promise»* quiere decir que una promesa se rechazó y **nadie la atrapó**. La línea es de `datos.js`, pero ahí está bien que falle: es la red. Despliega el error para ver la pila de llamadas, y busca la línea de `app.js` que esperaba esa promesa.
+
+**La causa:** en `cargarComentarios()`, el `await pedirComentarios(…)` no está dentro de un `try`. Cuando la promesa se rechaza, el `await` **lanza** el error, la función se corta ahí, y nadie quita el «Cargando…» ([async/await](/asincronia/async-await)).
+
+**El arreglo:**
+
+- Envuelve el `await` en un `try`/`catch` ([Errores y excepciones](/control-de-flujo/errores-y-excepciones)). En el `catch`, avisa con `avisarSinComentarios()` y sal de la función.
+- `avisarSinComentarios()` es nueva: muestra el error con `role="alert"`, para que un lector de pantalla lo anuncie, y un botón **Reintentar** que vuelve a llamar a `cargarComentarios()`.
+
+<Comprueba>
+
+Abre la Causa limeña de Rosa: aparece «No se pudieron cargar los comentarios (La red falló)» y el botón Reintentar. Aprieta Reintentar: esta vez carga. En la Consola no sale ningún error. El Parte deja la 4 en verde.
+
+</Comprueba>
+
+<Pistas>
+
+- El `catch` también mira si la receta sigue abierta (`estado.abierta === receta`): si la persona ya pasó a otra, el aviso no va.
+- El «servidor» falla la primera vez en una de cada siete recetas (las de id 3, 10, 17…). Para volver a ver el error, recarga la página.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="24-la-aplicacion-rota" slug="la-aplicacion-rota">
+
+**El síntoma:** al abrir la página, todo queda en blanco unos segundos antes de que aparezcan las recetas. El Parte mide la carga: unos 3.000 ms.
+
+**Dónde mirar:** en **Rendimiento**, aprieta el botón de **grabar y recargar** (la flecha circular). Antes de la primera pintura hay una **tarea larga**, con una esquina roja. Haz clic en ella y abre la pestaña **«Bottom-Up»** (de abajo hacia arriba): ordena las funciones por el tiempo que se llevaron. Arriba están `parecido` y `palabrasDe`, llamadas desde `calcularTodasLasParecidas`.
+
+**La causa:** al arrancar, la app calcula las recetas parecidas **de las 512**, por si acaso. Cada receta se compara con las otras 511: más de 260.000 comparaciones, antes de pintar nada. Pero las parecidas solo se ven **en el detalle, de a una receta**.
+
+**El arreglo:** calcula las parecidas recién cuando se abre una receta.
+
+- Borra `calcularTodasLasParecidas()` y la línea del arranque que la llama.
+- En `mostrarReceta()`, en vez de buscarlas en el `Map`, calcúlalas ahí mismo con `parecidasDe(receta)`.
+
+<Comprueba>
+
+Recarga: las recetas aparecen enseguida. El Parte mide la carga en pocos milisegundos, y deja la 5 en verde. Abre una receta: las parecidas siguen ahí, sin demora que se note.
+
+</Comprueba>
+
+<Pistas>
+
+- Una receta contra 511 son 511 comparaciones: unos pocos milisegundos. El problema no era el cálculo, sino hacerlo 512 veces cuando se usa una.
+- Calcular «por si acaso» al cargar es un error muy común. Si algo es caro, hazlo cuando se necesite, y guárdalo si se va a volver a pedir.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="24-la-aplicacion-rota" slug="la-aplicacion-rota">
+
+**El síntoma:** escribes en el buscador y cada letra tarda en aparecer. Al borrar es peor: vuelven las 512 tarjetas.
+
+**Dónde mirar:** en **Rendimiento**, graba (el círculo) mientras escribes y borras en el buscador. Cada tecla es una tarea larga, llena de bloques violetas de **«Layout»** (diseño) con triángulos rojos. Al pasar por encima dicen **«Forced reflow»**: diseño forzado. Todos salen de la misma función: `ajustarFotos`.
+
+**La causa:** `ajustarFotos()` le da a cada foto el alto que le corresponde según su ancho. En el mismo bucle, por cada tarjeta:
+
+1. **lee** `tarjeta.offsetWidth`;
+2. **escribe** el alto de la foto.
+
+La escritura cambia la grilla, así que la siguiente lectura obliga al navegador a calcularla de nuevo. Con 512 tarjetas, son 512 cálculos de la grilla entera, en vez de uno.
+
+**El arreglo:** separa las lecturas de las escrituras. Primero, un `map` que lee todos los anchos; después, un `forEach` que escribe todos los altos. El navegador calcula la grilla **una vez**, en la primera lectura.
+
+<Comprueba>
+
+Escribe y borra en el buscador: va suelto. El Parte mide `ajustarFotos` en unas decenas de milisegundos (antes, varios cientos), y deja la 6 en verde. En una grabación nueva ya no hay triángulos rojos.
+
+</Comprueba>
+
+<Pistas>
+
+- La regla general: **todas las lecturas primero, todas las escrituras después**. Si las dos partes están lejos en el código, `requestAnimationFrame` ayuda a dejar las escrituras para el próximo cuadro.
+- El Parte también usa esta idea para mover sus cintas: lee la posición de todas las fallas y después mueve todas las cintas.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="24-la-aplicacion-rota" slug="la-aplicacion-rota">
+
+**El síntoma:** abre una receta, ciérrala, y repite unas cuantas veces. Después abre otra y aprieta la flecha `→`: en vez de pasar a la siguiente, salta varias. Y la memoria sube con cada receta.
+
+**Dónde mirar:** en la **Consola** de Chrome hay un comando que solo existe ahí:
+
+```js
+getEventListeners(document).keydown.length   // uno más por cada receta que abriste
+```
+
+En **Memoria**, saca una instantánea, abre y cierra diez recetas, y saca otra. En la vista **«Comparison»** (comparación), las funciones (*closures*) crecieron.
+
+**La causa:** `abrirReceta()` agrega un oyente de `keydown` a `document` para las flechas y `Esc`. Cerrar el detalle **no lo quita**. Cada receta que abres suma otro, y cada flecha la atienden todos: por eso salta varias.
+
+**El arreglo:** usa un `AbortController` ([Cancelar con AbortController](/asincronia/abortcontroller)), que suelta oyentes con una sola llamada.
+
+- Declara `let control;` arriba de `abrirReceta()`.
+- En `abrirReceta()`, crea uno nuevo, `control = new AbortController()`, y pasa su señal al agregar el oyente: `{ signal: control.signal }`.
+- En `alCerrar()`, llama a `control.abort()`: el oyente se va.
+
+<Comprueba>
+
+Abre y cierra cinco recetas, abre otra y aprieta `→`: pasa a la siguiente, de a una. En Chrome, `getEventListeners(document).keydown.length` sigue igual. El Parte deja la 7 en verde.
+
+</Comprueba>
+
+<Pistas>
+
+- Con `removeEventListener` también se puede, pero hay que guardar **la misma función** que se agregó. Una flecha nueva, aunque se escriba igual, es otra función.
+- Una señal sirve para muchos oyentes a la vez: si el detalle tuviera cinco, un solo `abort()` los suelta todos.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="24-la-aplicacion-rota" slug="la-aplicacion-rota">
+
+**El síntoma:** no se ve nada raro, pero el Parte cuenta más de mil tarjetas «guardadas» que ya no están en la página, y crecen cada vez que buscas o filtras.
+
+**Dónde mirar:** en **Memoria**. Busca algo, bórralo, y repítelo un par de veces. Saca una instantánea y escribe **`Detached`** en el filtro de clases: aparecen cientos de `HTMLLIElement` desconectados. Despliega uno y mira la sección **«Retainers»** (quién lo retiene): un `Map`, que se llama `recetaDe`.
+
+**La causa:** cada tarjeta guarda su receta en `recetaDe`, un `Map` cuya clave es el `li` de la tarjeta. Al buscar, `pintarTarjetas()` reemplaza las tarjetas por otras nuevas, pero **las viejas siguen como claves del `Map`**. Un `Map` retiene sus claves: mientras estén ahí, el recolector de basura no puede liberarlas, aunque ya no estén en la página.
+
+**El arreglo:** cambia el `Map` por un **`WeakMap`** ([WeakMap y WeakSet](/colecciones/weakmap-y-weakset)). Un `WeakMap` no retiene sus claves: cuando la tarjeta ya no está en ningún otro lado, se libera, y su entrada desaparece sola. Como solo se usan `set` y `get`, no hay que cambiar nada más.
+
+<Comprueba>
+
+Busca y borra varias veces. El Parte cuenta 0 tarjetas retenidas y deja la 8 en verde: **las ocho cintas se despegaron**. En una instantánea nueva de Memoria, los `li` desconectados ya no están (el botón del tacho fuerza el recolector antes de sacarla).
+
+</Comprueba>
+
+<Pistas>
+
+- Un `WeakMap` no se puede recorrer ni tiene `size`: sus entradas pueden desaparecer en cualquier momento, así que no tendría sentido contarlas.
+- Esta falla no se ve en una sesión corta, pero en una app que se usa todo el día, la memoria crece hasta que la pestaña se pone lenta o se cierra.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- Un **método para depurar**: reproducir, mirar en el panel correcto, entender la causa, arreglar lo mínimo y medir de nuevo.
+- A leer la **Consola**: `TypeError`, `ReferenceError` y `Uncaught (in promise)`, con la pila de llamadas.
+- A pausar el código en **Fuentes** con puntos de interrupción condicionales, y a mirar `this` y las variables.
+- Por qué se pierde **`this`** en un callback, qué es la **zona muerta temporal**, y por qué no se tocan los **prototipos** que no son tuyos.
+- A atrapar las **promesas rechazadas** y dejar reintentar.
+- A encontrar en **Rendimiento** las tareas largas y el **diseño forzado**, y a medir tu código con `performance.mark` y `measure`.
+- A buscar **fugas de memoria** con instantáneas del montón, y a evitarlas con **`AbortController`** y **`WeakMap`**.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Rómpela para alguien más:** mete una falla nueva en Sazón, agrégala al arreglo `FALLAS` de `parte.js` con su medición, su cinta y su pista, y pásale la app a un amigo.
+- **Las parecidas sin bloquear nunca:** calcúlalas en un Web Worker, o guárdalas la primera vez que se abre cada receta.
+- **Lighthouse:** córrelo antes y después de arreglar la falla 5, y compara el «Total Blocking Time».
