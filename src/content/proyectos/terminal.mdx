@@ -1,0 +1,523 @@
+---
+slug: terminal
+carpeta: 25-terminal
+horas: 6
+intro: 'Una terminal que guarda tus archivos en el <b>disco privado del navegador</b> (OPFS): lo que escribes sigue ahí mañana. Tiene <code>ls</code>, <code>cd</code>, <code>grep</code>, <code>sort</code> y compañía, <b>tuberías</b> con <code>|</code> y <code>&gt;</code>, <b>permisos</b> que se cambian bit a bit y un <b>historial</b>. Cada comando es un <b>generador asíncrono</b>: en una tubería, las líneas pasan de una en una, y <code>seq 1 1000000000 | head -n 3</code> termina al toque. <b>El HTML, el CSS, los archivos de ejemplo y el manual ya están hechos</b>: tú escribes el JavaScript en 10 pasos.'
+lecciones: [navegador/archivos, navegador/guardar-datos, iteradores/generadores, iteradores/iteracion-asincrona, fundamentos/operadores, fundamentos/numeros, biblioteca-estandar/expresiones-regulares, biblioteca-estandar/intl]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### OPFS: un disco de verdad, privado, en el navegador
+
+`localStorage` guarda textos cortos ([Guardar datos](/navegador/guardar-datos)). Para guardar **archivos**, con carpetas, fotos y todo, el navegador trae el **Origin Private File System**: un disco privado para cada sitio, que la persona no ve en su explorador de archivos y que ningún otro sitio puede leer.
+
+Se entra por la carpeta raíz, y desde ahí todo son **manijas** (*handles*): una de carpeta o una de archivo.
+
+```js
+const raiz = await navigator.storage.getDirectory();
+const viajes = await raiz.getDirectoryHandle('viajes', { create: true });   // la crea si no existe
+const notas = await viajes.getFileHandle('notas.md', { create: true });
+
+const escritor = await notas.createWritable();   // escribir
+await escritor.write('- Cambiar soles\n');
+await escritor.close();                          // recién aquí queda guardado
+
+const archivo = await notas.getFile();           // leer: un File, que es un Blob
+console.log(await archivo.text());
+```
+
+Para ver qué hay en una carpeta, `entries()` es un **iterable asíncrono** ([Iteración asíncrona](/iteradores/iteracion-asincrona)): se recorre con `for await`.
+
+```js
+for await (const [nombre, manija] of viajes.entries()) console.log(nombre, manija.kind);   // 'file' o 'directory'
+```
+
+### Generadores: una línea a la vez
+
+En una terminal, `cat recetas.txt | grep ají | wc -l` no espera a que `cat` termine para empezar a buscar: las líneas **fluyen** de un comando al otro. Eso es justo lo que hace un generador ([Generadores](/iteradores/generadores)). No calcula nada hasta que alguien le pide el valor siguiente, y entonces corre hasta el próximo `yield` y se detiene.
+
+```js
+async function* contar(hasta) {
+  for (let n = 1; n <= hasta; n++) yield n;   // calcula el siguiente solo cuando se lo piden
+}
+
+async function* primeros(cuantos, llega) {
+  let n = 0;
+  for await (const valor of llega) {
+    yield valor;
+    if (++n >= cuantos) return;   // al salir, el generador de antes se cierra también
+  }
+}
+
+for await (const n of primeros(3, contar(1_000_000_000))) console.log(n);   // 1, 2, 3, y listo
+```
+
+Cada comando de Caracol es un `async function*` que recibe lo que le llega por la tubería (otro generador) y entrega sus líneas con `yield`. Una tubería es una cadena de generadores, y el último lo recorre un `for await` que imprime.
+
+### Bit a bit: nueve permisos en un número
+
+`-rw-r-----` son nueve interruptores: leer (**r**), escribir (**w**) y abrir (**x**), para la dueña, el grupo y los otros. Nueve sí o no caben en un número de 9 bits, y en **octal** cada cifra son justo tres bits ([Números](/fundamentos/numeros)):
+
+```js
+0o640.toString(2)   // "110100000"  →  rw- r-- ---
+```
+
+Para leer, prender o apagar un bit se usan los operadores bit a bit ([Operadores](/fundamentos/operadores)):
+
+```js
+const modo = 0o640;
+(modo >> 6) & 0b100   // 4: la dueña puede leer (corre 6 bits y mira el de la r)
+modo | (0b001 << 6)   // 0o740: le prende la x a la dueña
+modo & ~(0b100 << 3)  // 0o600: le apaga la r al grupo
+```
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Ábrelo con Live Server** (en VS Code, clic derecho en `index.html` › «Open with Live Server»). Con doble clic no funciona: Chrome no deja usar el disco privado en los archivos de tu computadora.
+3. **Abre la consola** (F12). Cada paso tiene un «Cómo comprobarlo» que la usa. Cada vez que guardes `app.js`, la página se recarga sola.
+4. **Mira `app.js`**: tiene un lugar para cada paso, entre `// PASO n` y `// FIN PASO n`. Arriba ya están `estado`, `imprimir()`, `escapar()`, `tamano()` para mostrar bytes y el teclado (`alTeclear`).
+
+Además de `app.js` hay dos archivos hechos, que no se tocan:
+
+- **`semilla.js`**: los archivos de ejemplo de Ana, que Caracol copia al disco la primera vez. El itinerario y las notas de un viaje por el Perú, su presupuesto, tres fotos y nueve recetas.
+- **`manual.js`**: una página por comando (`MANUAL`), ordenadas en cinco familias (`FAMILIAS`), cada una con su color.
+
+<Nota tipo="consejo">
+**Para empezar de cero**, borra los datos del sitio: F12 › Aplicación › Almacenamiento › «Borrar datos del sitio». La próxima vez que cargue, Caracol vuelve a copiar los archivos de ejemplo.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="25-terminal" slug="terminal">
+
+El disco del navegador.
+
+**`abrirDisco()`** pide la carpeta raíz con `navigator.storage.getDirectory()` y la guarda en `raiz`: para Caracol, esa raíz es `~`. También pide `navigator.storage.persist()`, para que el navegador no borre el disco cuando le falte lugar. Sin `await`: Firefox le pregunta a la persona, y la terminal no tiene que esperar la respuesta.
+
+**Las rutas.** Dentro de Caracol, una ruta es un arreglo de partes: `['viajes', 'fotos']` es `~/viajes/fotos`. **`resolver(ruta)`** convierte lo que escribes en partes, partiendo de la carpeta actual (`estado.cwd`). Si empieza con `~`, parte de la raíz; `..` saca una parte y `.` no hace nada.
+
+**Las manijas.** El disco no tiene un «abrir `~/viajes/fotos/cusco.jpg`»: hay que bajar de carpeta en carpeta.
+
+- **`carpeta(partes, crear)`** baja con `getDirectoryHandle` por cada parte. Con `crear`, crea las que falten.
+- **`archivo(partes, crear)`** busca la carpeta de arriba y le pide el archivo con `getFileHandle`.
+- **`buscar(partes)`** no sabe qué es: prueba como carpeta y, si da `TypeMismatchError`, como archivo.
+
+**Los errores.** El disco avisa con errores de nombres raros: `NotFoundError`, `TypeMismatchError`. **`errorDe()`** los traduce a un `ErrorCaracol` con un mensaje que se entiende («~/viajes/x.txt: no existe»). La terminal muestra en rojo el mensaje de un `ErrorCaracol`, y cualquier otro error lo deja también en la consola, porque es un error tuyo.
+
+**Leer y escribir.** `leer()` devuelve el texto con `getFile()` y `text()`. **`escribir(partes, contenido, agregar)`** abre un `createWritable`. Si es para agregar, lo abre con `keepExistingData` y salta al final con `seek(size)`. Recién al `close()` queda guardado.
+
+**`listar(partes)`** recorre `entries()` con `for await` y ordena los nombres en español con un `Intl.Collator` ([Intl](/biblioteca-estandar/intl)). Los que empiezan con punto son ocultos: solo vienen si los pides.
+
+**`sembrar()`**, la primera vez, copia los archivos de `SEMILLA` y baja las fotos de `FOTOS_SEMILLA` con `fetch`. Para no volver a hacerlo, deja un archivo oculto: `.sembrado`.
+
+<Comprueba>
+
+Recarga y, en la consola:
+
+```js
+await leer(['viajes', 'itinerario.txt'])      // "Día 1 · Lima → Cusco (vuelo 07:40)\n…"
+(await listar(['recetas'])).length            // 9
+estado.cwd = ['viajes']; resolver('../recetas/causa.txt')   // ['recetas', 'causa.txt']
+```
+
+En las DevTools, en Aplicación › Almacenamiento, el sitio ya usa unos 350 KB.
+
+</Comprueba>
+
+<Pistas>
+
+- Todas las funciones del disco son `async`: no te olvides el `await`, o vas a tener una promesa en vez de una manija.
+- `for await` funciona con `entries()` porque las manijas de carpeta son iterables asíncronos. No es un arreglo: no tiene `.map`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="25-terminal" slug="terminal">
+
+Leer la línea.
+
+**`fichas(linea)`** es un generador que recorre la línea letra por letra y entrega **fichas**: palabras y signos (`|`, `>`, `>>`, `&&`). Los espacios separan. Lo que va entre comillas cuenta entero, espacios incluidos: `"ají amarillo"` es una sola palabra, y la ficha anota que iba `citada`. Cada ficha guarda también dónde empieza y termina (`desde`, `hasta`), para pintarla después.
+
+Ojo con el orden de `SIGNOS`: `&&` y `>>` van antes que `|` y `>`. Si no, `>>` se leería como dos `>`.
+
+**`analizarLinea(linea)`** recorre las fichas y arma lo que hay que hacer:
+
+- una lista de **órdenes**, separadas por `&&`;
+- cada orden tiene sus **pasos**, separados por `|`: un nombre de comando y sus argumentos;
+- y, si hay `>` o `>>`, su **salida**: a qué archivo va y si agrega o reemplaza.
+
+Si algo no cierra (comillas sin cerrar, un `|` al final, un `>` sin archivo), lanza un `ErrorCaracol` que diga qué falta.
+
+**`colorear(linea)`** usa las mismas fichas para pintar la línea. El comando va de un color, las opciones (`-l`) de otro, y también los textos entre comillas, los números, los signos y el archivo después de `>`. Entre ficha y ficha copia lo que había (los espacios), así la línea pintada queda idéntica a la escrita.
+
+<Comprueba>
+
+En la consola:
+
+```js
+[...fichas('grep -i "ají amarillo" recetas.txt|wc -l')].map((f) => f.valor)
+// ["grep", "-i", "ají amarillo", "recetas.txt", "|", "wc", "-l"]
+analizarLinea('cat a.txt | grep ají > b.txt && cd viajes')
+// dos órdenes: la primera con dos pasos y salida b.txt; la segunda, cd
+analizarLinea('ls |')   // Error: falta un comando al final
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `linea.startsWith('&&', i)` mira si en la posición `i` empieza ese texto, sin cortar la línea.
+- Una función generadora puede lanzar errores como cualquiera: el `throw` sale en el `for…of` que la recorre.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="25-terminal" slug="terminal">
+
+Los comandos son generadores.
+
+**`COMANDOS`** es un objeto: nombre → función. Cada comando es un **generador asíncrono** con la misma forma, `async function* (args, llega)`. `args` son sus argumentos, ya como textos; `llega` es lo que le llega por la tubería, otro generador. Lo que entrega con `yield` es su salida, una línea por vez.
+
+Una línea puede ser un texto o un objeto `{ html, texto }`: el `html` (con colores) es para la pantalla, y el `texto` para el comando siguiente o para un archivo. **`textoDe()`** saca el texto de cualquiera de las dos.
+
+Los primeros comandos:
+
+- **`echo`** entrega sus argumentos, juntos.
+- **`cat`** entrega las líneas de cada archivo, con `yield*` sobre `lineasDe(texto)`. Sin archivos, deja pasar lo que le llega: `yield* llega`.
+- **`pwd`** y **`clear`**.
+
+**`ejecutar(linea)`** arma la tubería. Empieza con un generador vacío (`nada()`), y a cada comando le pasa el generador del anterior. Al final, `flujo` es el generador del último comando, y **todavía no corrió nada**: los generadores no hacen nada hasta que alguien les pide. El `for await` final pide líneas al último, el último al anterior, y así hasta el primero. Si la orden tiene `>`, junta el texto y lo escribe en el archivo; si no, imprime cada línea.
+
+**`conPausas(flujo)`** envuelve el flujo: cada 200 líneas deja respirar a la página (y baja la pantalla), y si apretaste Ctrl+C, corta. Cortar es solo un `return`. Al salir del `for await`, JavaScript cierra el generador de adentro, y ese cierra el suyo, hasta el primero.
+
+**`enviar(linea)`** es lo que pasa al apretar Intro. Imprime el prompt con la línea coloreada, corre `ejecutar` y, si algo falla, muestra el error en rojo. Mientras corre, `estado.ocupada` no deja enviar otra.
+
+<Comprueba>
+
+Escribe en la terminal:
+
+```
+cat LEEME.txt
+echo hola > saludo.txt
+echo "segunda línea" >> saludo.txt
+cat saludo.txt | cat
+volar
+```
+
+`cat saludo.txt` muestra las dos líneas, y `volar` contesta «caracol: volar: no existe ese comando». En la consola, `COMANDOS.cat.constructor.name` es `"AsyncGeneratorFunction"`.
+
+</Comprueba>
+
+<Pistas>
+
+- `yield* otro` entrega, una por una, todas las líneas de `otro`. En un generador asíncrono sirve para delegar tanto en generadores comunes (`lineasDe`) como asíncronos (`llega`).
+- Si la salida aparece de golpe al final en vez de ir saliendo, revisa que `ejecutar` imprima dentro del `for await` y no después.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="25-terminal" slug="terminal">
+
+Filtros para las tuberías.
+
+**`opciones(args, permitidas, conNumero)`** separa las opciones del resto. `-ic` son dos letras, `i` y `c`. Las que van en `conNumero` se llevan el argumento siguiente, como `-n 3`. Una letra que el comando no conoce es un error.
+
+**`fuente(archivos, llega)`** es lo que lee cada filtro: los archivos que le diste o, si no le diste ninguno, lo que llega por la tubería. Así `grep ají recetas.txt` y `cat recetas.txt | grep ají` son lo mismo.
+
+Los filtros:
+
+- **`grep`** deja pasar las líneas donde encuentra el texto. Lo busca como expresión regular ([Expresiones regulares](/biblioteca-estandar/expresiones-regulares)), y si no es una válida, como texto tal cual. Con `-i` no importan las mayúsculas, `-v` da las que no lo tienen, `-n` les pone el número y `-c` cuenta en vez de mostrar. Lo encontrado va pintado: `resaltar()` recorre los `matchAll` y arma el html.
+- **`wc`** cuenta líneas, palabras y caracteres. `[...texto].length` cuenta caracteres de verdad: «ají» son 3, aunque la tilde ocupe más.
+- **`head`** entrega las primeras y hace `return`. Ese `return` es lo que hace terminar al instante `seq 1 1000000000 | head -n 3`: al salir del `for await`, el generador de `seq` se cierra y nunca calcula el 4.
+- **`tail`** guarda las últimas `n` en un arreglo que va corriendo, y las entrega al final.
+- **`sort`** necesita todas las líneas antes de entregar la primera: las junta y las ordena con el `Intl.Collator`. Con `-n` compara como números, con `-r` da vuelta el orden.
+- **`uniq`** compara cada línea con la anterior y entrega una por grupo de repetidas. Con `-c`, cuántas eran.
+- **`seq`** cuenta de un número a otro, y solo calcula el siguiente cuando se lo piden.
+
+<Comprueba>
+
+```
+cat recetas/ceviche.txt | grep -i limones
+cat recetas/ceviche.txt recetas/causa.txt | grep -c limones
+wc viajes/itinerario.txt
+seq 1 1000000000 | head -n 3
+seq 8 11 | sort -rn
+```
+
+La cuenta de limones da 3, y `seq` contesta 1, 2, 3 al instante. Si tarda, `head` no está cortando.
+
+</Comprueba>
+
+<Pistas>
+
+- Una expresión con la bandera `g` recuerda dónde quedó (`lastIndex`). Si reusas la misma con `test()`, ponla en 0 antes de cada línea.
+- `sort` y `tail` no pueden ir de a una línea: tienen que ver todas antes de saber cuál va primero, o cuáles son las últimas. Por eso `seq 1 1000000000 | tail -n 1` sí tardaría.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="25-terminal" slug="terminal">
+
+Moverse por las carpetas.
+
+- **`cd`** resuelve la ruta y prueba que sea una carpeta con `carpeta()`. Si existe, cambia `estado.cwd`. Sin argumento vuelve a `~`.
+- **`ls`** lista una o más rutas. Las carpetas van de otro color y con `/` al final (`nombreHtml`). Si la ruta es un archivo, lo muestra solo a él.
+- **`mkdir`** crea carpetas; con `-p` crea también las de arriba que falten.
+- **`touch`** crea un archivo vacío, si no existe.
+- **`rm`** borra con `removeEntry`. Una carpeta solo se borra con `-r`, que pasa `{ recursive: true }`.
+
+**`tree`** dibuja el árbol con un generador que se llama a sí mismo: **`ramas(partes, sangria)`** entrega una línea por cada cosa de la carpeta y, si es una carpeta, delega en `ramas` de esa carpeta con `yield*`. La sangría se va armando: `│   ` si quedan más abajo, cuatro espacios si era la última. Al final cuenta carpetas y archivos (en singular si es uno).
+
+**Los comodines.** En una terminal, `*.txt` lo cambia la terminal, no el comando: `cat` recibe los nombres ya resueltos. **`expandir(args)`** lo hace antes de llamar a cada comando:
+
+1. separa la carpeta (`~/recetas/`) del comodín (`*.txt`);
+2. convierte el comodín en una expresión regular: `*` es `.*` y `?` es `.`;
+3. lista la carpeta y deja los nombres que coinciden.
+
+Lo que va entre comillas no se expande: `grep "*"` busca un asterisco. Si nada coincide, queda tal cual, y el comando dirá que no existe.
+
+<Comprueba>
+
+```
+cd viajes/fotos
+ls
+cd ..
+pwd
+tree ~
+cat ~/recetas/*.txt | grep -ci "ají"
+mkdir -p apuntes/2027 && touch apuntes/2027/a.txt && tree apuntes
+rm -r apuntes
+```
+
+El prompt y la barra de arriba cambian con cada `cd`, y en las recetas hay 13 líneas con «ají».
+
+</Comprueba>
+
+<Pistas>
+
+- Escapa los caracteres especiales del comodín antes de convertirlo: un `.` en `*.txt` tiene que ser un punto, no «cualquier letra».
+- `cd` no entrega nada: es un generador que solo cambia `estado.cwd` y termina. Igual tiene que ser `async function*` para encajar en la tubería.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="25-terminal" slug="terminal">
+
+Permisos, bit a bit.
+
+Cada ruta tiene un **modo** de 9 bits, en el mapa `modos` (ruta → número). El que no está en el mapa usa el de siempre: `0o644` los archivos y `0o755` las carpetas.
+
+- **`puede(partes, tipo, bit)`** mira un permiso de la dueña: corre el modo 6 bits a la derecha (`>> 6`) para quedarse con sus tres de arriba, y pregunta por el bit con `&`. `r` es 4, `w` es 2 y `x` es 1.
+- **`rwx(modo)`** recorre los 9 bits, del 8 al 0, y pone la letra si está prendido (`modo & (1 << bit)`) o un guion si no.
+- **`nuevoModo(modo, texto)`** entiende las dos formas de `chmod`:
+  - **octal**, `640`: `parseInt(texto, 8)`;
+  - **con letras**, `g-w` o `u+x`: arma la máscara con `|` y `<<`, y la aplica. `+` prende con `|`, `-` apaga con `& ~` y `=` borra el grupo y pone justo esos bits.
+
+**`chmod`** cambia el modo y guarda el mapa en `~/.permisos`, como JSON. **`leerPermisos()`** lo lee al arrancar; la primera vez usa `PERMISOS_SEMILLA`, y por eso las notas de Ana empiezan privadas (`640`).
+
+**Respetarlos.** Ahora suman su línea `// PASO 6` cosas que ya estaban: `leerArchivo` pide la `r`, `escribir` pide la `w` si el archivo ya existe y `cd` pide la `x` de la carpeta. `rm` borra los permisos de lo que borra.
+
+**`ls -l`** usa **`largo()`** para cada línea: las letras de los permisos (cada una con su color), el tamaño, la fecha (`lastModified`) y el nombre.
+
+<Comprueba>
+
+```
+ls -l viajes
+chmod u-r viajes/notas.md
+cat viajes/notas.md
+chmod 640 viajes/notas.md
+```
+
+Las notas aparecen como `-rw-r-----`, y sin la `r` dan «permiso denegado». En la consola:
+
+```js
+rwx(0o750)                    // "rwxr-x---"
+nuevoModo(0o644, 'u+x').toString(8)   // "744"
+```
+
+Recarga: los permisos siguen como los dejaste.
+
+</Comprueba>
+
+<Pistas>
+
+- Los permisos de Caracol los guarda y los respeta Caracol: el disco privado no sabe de dueñas ni de grupos. Es la idea de los de Unix, en chico.
+- `~mascara` da vuelta **todos** los bits, también los de más arriba. Con `&` no importa: los de arriba del modo ya están en 0.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="25-terminal" slug="terminal">
+
+El historial.
+
+**`guardarEnHistorial(linea)`** agrega la línea a `estado.historial`, y al final de `~/.historial` con `escribir(…, true)`. Las líneas vacías y las repetidas seguidas no se guardan. **`leerHistorial()`** lo carga al arrancar: lo que escribiste ayer sigue ahí.
+
+**`expandirHistorial(linea)`** cambia `!!` por el último comando y `!n` por el número `n`, antes de correrla. Si cambió algo, muestra cómo quedó, como hace una terminal de verdad. En el historial se guarda la línea ya expandida, no el `!!`.
+
+**`moverHistorial(paso)`** es lo que hacen `↑` y `↓`. `estado.enHistorial` dice dónde estás; al subir por primera vez, guarda lo que estabas escribiendo en `estado.borrador`, y al bajar del todo, lo devuelve.
+
+**`history`** los entrega numerados, coloreados con `colorear`. Con un número, solo los últimos.
+
+<Comprueba>
+
+Escribe un par de comandos, aprieta `↑` y vuelven. Prueba:
+
+```
+echo uno
+!!
+history 3
+history | grep echo
+```
+
+Recarga la página: `history` sigue teniendo todo. Con `ls -a` ves `.historial`, y con `cat .historial`, lo que tiene.
+
+</Comprueba>
+
+<Pistas>
+
+- `preventDefault()` en `↑` evita que el cursor salte al principio del campo, que es lo que hace el navegador por defecto.
+- `!` dentro de un texto cualquiera también se expande. En una terminal de verdad pasa lo mismo, por eso a veces hay que escribirlo entre comillas simples.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="25-terminal" slug="terminal">
+
+Completar con Tab.
+
+**`completar(linea)`** mira la última palabra:
+
+- si es la primera de un comando (al principio, o después de `|` o `&&`), la completa con los nombres de `COMANDOS`;
+- si no, es una ruta: lista la carpeta de lo que va antes de la última `/` y se queda con los nombres que empiezan igual.
+
+Si hay **uno solo**, lo completa entero, con `/` si es carpeta o un espacio si no. Si hay **varios**, completa lo que tienen en común: **`prefijoComun()`** va acortando el primero hasta que todos empiecen con él. Devuelve la línea nueva y las opciones.
+
+**`tabular()`** pone la línea nueva en el campo. Si no pudo completar más y es el **segundo Tab seguido** (`estado.tabs`), muestra las opciones debajo, como hace bash. Cualquier otra tecla vuelve `estado.tabs` a 0.
+
+<Comprueba>
+
+Escribe `cat ~/rec` y aprieta Tab: queda `cat ~/recetas/`. Agrega una `c` y aprieta Tab dos veces: aparecen `causa.txt` y `ceviche.txt`. En la consola:
+
+```js
+await completar('ls | gr')   // { linea: "ls | grep ", opciones: [] }
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Completar es asíncrono (lee el disco). Si sigues escribiendo mientras busca, `tabular` no pisa lo nuevo: compara antes de escribir.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="25-terminal" slug="terminal">
+
+El manual al costado.
+
+**`ponerHoja(html, familia)`** pone una hoja nueva sobre el cartón: cambia el color del cartón (la variable `--carton` del tablero) al de la familia, marca su pestaña con `aria-current` y vuelve a disparar la bisagra. La bisagra es una animación de dos cuadros, sin suavizar: `steps(2)`. Para que una animación vuelva a empezar hay que sacar la clase, forzar al navegador a medir (`void hoja.offsetWidth`) y ponerla de nuevo.
+
+Tres clases de hoja:
+
+- **`abrirPagina(nombre)`**: la página de un comando, con su uso, sus opciones, el texto, los ejemplos (coloreados con `colorear`) y «Ver también».
+- **`abrirFamilia(id)`**: el índice de una familia, con cada comando y su resumen.
+- **`abrirPortada()`**: la primera, con cómo empezar.
+
+**`man`** abre la página del comando. `man "|"` o `man ">>"` también funcionan (entre comillas, para que no se lean como signos): `ALIAS` los lleva a las páginas de tuberías. **`help`** lista los comandos por familia.
+
+**`conectarManual()`** conecta los clics:
+
+- una pestaña abre su familia (y, si ya estaba abierta, vuelve a la portada);
+- un ejemplo se copia a la línea, listo para Intro;
+- un «Ver también» abre esa página.
+
+Y mientras escribes, la pestaña de la familia del comando **se asoma** un poco.
+
+<Comprueba>
+
+```
+man grep
+man chmod
+help
+```
+
+El cartón cambia de color con cada familia y la pestaña de la familia se adelanta. Toca el primer ejemplo de grep: aparece en la línea. Escribe `sort` y mira cómo se asoma la pestaña de Texto.
+
+</Comprueba>
+
+<Pistas>
+
+- El texto del manual trae etiquetas (`<code>`, `<i>`), y por eso va con `innerHTML`. Viene de `manual.js`, que es tuyo. Nunca hagas eso con algo que escribió otra persona.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="25-terminal" slug="terminal">
+
+Fotos y espacio.
+
+**`ver`** muestra una foto en la terminal. El archivo vive en el disco privado, y un `<img>` necesita una dirección: **`URL.createObjectURL(foto)`** le da una que empieza con `blob:` ([Archivos en el navegador](/navegador/archivos)). Cuando la foto ya se dibujó, `revokeObjectURL` la suelta. La línea que entrega es `{ nodo, texto }`: `imprimir` agrega el nodo tal cual.
+
+**`du`** dice cuánto pesa cada carpeta, con un generador que se llama a sí mismo, como `tree`. Pero esta vez el de adentro también **devuelve** algo: su total. `yield*` entrega las líneas del otro generador y, al final, vale lo que ese generador devolvió con `return`:
+
+```js
+total += yield* pesos([...partes, hijo.nombre]);
+```
+
+**`df`** le pregunta al navegador cuánto lugar da y cuánto se usa, con `navigator.storage.estimate()`, y si el disco es persistente con `persisted()`. **`pintarEspacio()`** pone lo usado arriba a la derecha, después de cada comando.
+
+**Soltar archivos.** **`conectarSoltar()`** escucha `dragover` y `drop` en la terminal. Cada archivo soltado se guarda en la carpeta actual con `escribir`: un `File` es un `Blob`, y `createWritable().write()` lo acepta tal cual.
+
+<Comprueba>
+
+```
+cd viajes/fotos && ver *.jpg
+du ~
+df
+```
+
+Aparecen las tres fotos. Arrastra una foto tuya a la terminal: se guarda donde estás, `ls -l` la muestra y el número de arriba a la derecha sube.
+
+</Comprueba>
+
+<Pistas>
+
+- No sueltes la dirección `blob:` antes de que cargue la imagen: suéltala en su `load`.
+- El número de `estimate()` es aproximado, a propósito: el navegador no dice exactamente cuánto, para que no se pueda usar para reconocer a la persona.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A guardar **archivos y carpetas** en el disco privado del navegador (OPFS), con manijas, `createWritable` y `for await` sobre `entries()`.
+- A escribir comandos como **generadores asíncronos**, y a conectarlos en una **tubería** donde las líneas pasan de una en una.
+- Que un generador **no calcula hasta que le piden**, y que salir de un `for await` cierra toda la cadena.
+- A delegar con **`yield*`**, también en funciones que se llaman a sí mismas, y a recibir lo que devuelven.
+- A guardar nueve permisos en un número y a leerlos, prenderlos y apagarlos con **operadores bit a bit** y **octal**.
+- A partir una línea en fichas, con comillas y signos, y a **expandir comodines** con expresiones regulares.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **`mv` y `cp`:** las manijas tienen `move()` en Chrome y Firefox. Si no, se copia y se borra.
+- **Buscar en el historial con Ctrl+R:** cada tecla filtra `estado.historial` y muestra el más reciente que coincide.
+- **Un editor:** `nano archivo` podría abrir el texto en la hoja del costado, en un `<textarea>`, y guardarlo con Ctrl+S.

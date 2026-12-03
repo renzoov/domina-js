@@ -120,7 +120,7 @@ export const proyectos: Proyecto[] = [
   { numero: 24, slug: 'la-aplicacion-rota', titulo: 'La aplicación rota', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'Funciona mal a propósito. Encuentra cada problema con las DevTools y arréglalo.',
     temas: ['DevTools', 'Memoria', 'Rendimiento'] },
-  { numero: 25, slug: 'terminal', titulo: 'Terminal en el navegador', nivel: 'avanzado', tamano: 'chico',
+  { numero: 25, slug: 'terminal', titulo: 'Terminal en el navegador', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'ls, cd, tuberías e historial, con los archivos guardados en el navegador.',
     temas: ['OPFS', 'Generadores', 'Bit a bit'] },
   { numero: 26, slug: 'chat', titulo: 'Chat en tiempo real', nivel: 'avanzado', tamano: 'chico', servidor: true,

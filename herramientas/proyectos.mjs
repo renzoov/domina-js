@@ -54,6 +54,10 @@ const ABRIR_WORKER = `Este proyecto lee las fotos de ejemplo con fetch y las com
 no deja hacer ninguna de las dos cosas si abres \`index.html\` con doble clic. Ábrelo con un servidor local:
 en VS Code, instala la extensión Live Server, haz clic derecho en \`index.html\` y elige «Open with Live Server».`;
 
+const ABRIR_OPFS = `Este proyecto guarda los archivos en el disco privado del navegador (OPFS), y el navegador
+no lo deja usar si abres \`index.html\` con doble clic. Ábrelo con un servidor local: en VS Code, instala
+la extensión Live Server, haz clic derecho en \`index.html\` y elige «Open with Live Server».`;
+
 const LEEME_INICIAL = (titulo, slug, carpeta, archivo, modulos) => `# ${titulo}: el punto de partida
 
 El HTML y el CSS ya están hechos. Tú escribes el JavaScript en \`${archivo}\`, paso a paso,
@@ -63,7 +67,7 @@ Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/
 
 Cada paso tiene su lugar en \`${archivo}\`, entre \`// PASO n\` y \`// FIN PASO n\`.
 
-${modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 
 // Un proyecto para arreglar (// MODO: arreglar) empieza con la app entera, rota a propósito
@@ -86,8 +90,10 @@ const usaWorker = (dirFinal) => {
   const codigo = readFileSync(join(dirFinal, 'app.js'), 'utf8');
   return /new Worker\(/.test(codigo) && /fetch\(/.test(codigo);
 };
-/** ¿Hay que servirla por http? Con módulos, con un Service Worker (sw.js) o con un Web Worker: ninguno funciona con file:// */
-const necesitaServidor = (dirFinal) => (usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : null);
+/** ¿El app.js guarda en el disco privado del navegador (OPFS)? Chromium no lo deja usar con file:// */
+const usaOpfs = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /navigator\.storage\.getDirectory\(/.test(readFileSync(join(dirFinal, 'app.js'), 'utf8'));
+/** ¿Hay que servirla por http? Con módulos, con un Service Worker (sw.js), con un Web Worker o con OPFS: ninguno funciona con file:// */
+const necesitaServidor = (dirFinal) => (usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : usaOpfs(dirFinal) ? 'opfs' : null);
 
 async function inicial(carpeta) {
   const base = join(PROYECTOS, carpeta);

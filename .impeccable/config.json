@@ -536,6 +536,24 @@
         ],
         "createdAt": "2026-12-02T15:00:00.389Z",
         "reason": "model: el brillo es de las estrellas doradas de la constelación, que es el movimiento distintivo de la dirección elegida"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "proyectos/25-terminal/**"
+        ],
+        "createdAt": "2026-12-03T01:15:07.862Z",
+        "reason": "El usuario eligió el diseño claro «Manual con pestañas» (papel #f2efe6); excepción aceptada"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "proyectos/25-terminal/**"
+        ],
+        "createdAt": "2026-12-03T01:15:08.018Z",
+        "reason": "Las pestañas verticales del canto llevan una sombra interior de 3 px que imita el cartón: es parte del diseño elegido, no una barra de acento"
       }
     ]
   }
