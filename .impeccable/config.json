@@ -623,6 +623,24 @@
         "rule": "overused-font",
         "value": "inter",
         "createdAt": "2026-12-06T15:58:05.843Z"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "proyectos/29-blog-por-terminal/final/plantillas/plano.html"
+        ],
+        "createdAt": "2026-12-06T16:37:40.127Z",
+        "reason": "falso positivo: la plantilla enlaza estilos.css relativo al sitio armado, y el detector no lo encuentra; en el CSS el h1 del plano es 30px sobre 15px (2x)"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "proyectos/29-blog-por-terminal/inicial/plantillas/plano.html"
+        ],
+        "createdAt": "2026-12-06T16:37:42.047Z",
+        "reason": "falso positivo: la plantilla enlaza estilos.css relativo al sitio armado, y el detector no lo encuentra; en el CSS el h1 del plano es 30px sobre 15px (2x)"
       }
     ]
   }
