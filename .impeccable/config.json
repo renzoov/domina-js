@@ -608,6 +608,16 @@
         ],
         "createdAt": "2026-12-06T14:21:33.465Z",
         "reason": "Elegido por el usuario el 2-dic: el boceto «Marcador del estadio» (p26 ronda2/assigned.html) trae focos ámbar con brillo, EN VIVO que titila y la cinta que corre; prefers-reduced-motion los apaga"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "proyectos/27-transferencia-p2p/final/index.html",
+          "proyectos/27-transferencia-p2p/inicial/index.html"
+        ],
+        "createdAt": "2026-12-06T15:29:33.856Z",
+        "reason": "agent: el usuario eligió el boceto «Horario de salidas», un tablero de vuelos a un solo tamaño de letra a propósito; la jerarquía la dan el bloque invertido del título, las mayúsculas y la fila en vuelo"
       }
     ]
   }
