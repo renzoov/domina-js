@@ -618,6 +618,11 @@
         ],
         "createdAt": "2026-12-06T15:29:33.856Z",
         "reason": "agent: el usuario eligió el boceto «Horario de salidas», un tablero de vuelos a un solo tamaño de letra a propósito; la jerarquía la dan el bloque invertido del título, las mayúsculas y la fila en vuelo"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-06T15:58:05.843Z"
       }
     ]
   }
