@@ -554,6 +554,60 @@
         ],
         "createdAt": "2026-12-03T01:15:08.018Z",
         "reason": "Las pestañas verticales del canto llevan una sombra interior de 3 px que imita el cartón: es parte del diseño elegido, no una barra de acento"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "proyectos/26-chat/final/index.html"
+        ],
+        "createdAt": "2026-12-06T14:21:32.623Z",
+        "reason": "Elegido por el usuario el 2-dic: el boceto «Marcador del estadio» (p26 ronda2/assigned.html) trae focos ámbar con brillo, EN VIVO que titila y la cinta que corre; prefers-reduced-motion los apaga"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "proyectos/26-chat/final/index.html"
+        ],
+        "createdAt": "2026-12-06T14:21:32.804Z",
+        "reason": "Elegido por el usuario el 2-dic: el boceto «Marcador del estadio» (p26 ronda2/assigned.html) trae focos ámbar con brillo, EN VIVO que titila y la cinta que corre; prefers-reduced-motion los apaga"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "proyectos/26-chat/final/index.html"
+        ],
+        "createdAt": "2026-12-06T14:21:32.977Z",
+        "reason": "Elegido por el usuario el 2-dic: el boceto «Marcador del estadio» (p26 ronda2/assigned.html) trae focos ámbar con brillo, EN VIVO que titila y la cinta que corre; prefers-reduced-motion los apaga"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "proyectos/26-chat/inicial/index.html"
+        ],
+        "createdAt": "2026-12-06T14:21:33.158Z",
+        "reason": "Elegido por el usuario el 2-dic: el boceto «Marcador del estadio» (p26 ronda2/assigned.html) trae focos ámbar con brillo, EN VIVO que titila y la cinta que corre; prefers-reduced-motion los apaga"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "proyectos/26-chat/inicial/index.html"
+        ],
+        "createdAt": "2026-12-06T14:21:33.317Z",
+        "reason": "Elegido por el usuario el 2-dic: el boceto «Marcador del estadio» (p26 ronda2/assigned.html) trae focos ámbar con brillo, EN VIVO que titila y la cinta que corre; prefers-reduced-motion los apaga"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "proyectos/26-chat/inicial/index.html"
+        ],
+        "createdAt": "2026-12-06T14:21:33.465Z",
+        "reason": "Elegido por el usuario el 2-dic: el boceto «Marcador del estadio» (p26 ronda2/assigned.html) trae focos ámbar con brillo, EN VIVO que titila y la cinta que corre; prefers-reduced-motion los apaga"
       }
     ]
   }

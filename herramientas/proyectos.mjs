@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { createServer } from 'node:http';
-import { analizar, archivoEnPaso, archivoDePasos } from '../src/lib/pasos-proyecto.mjs';
+import { spawn } from 'node:child_process';
+import { analizar, archivoEnPaso, pasosDelProyecto } from '../src/lib/pasos-proyecto.mjs';
 
 const RAIZ = join(import.meta.dirname, '..');
 const PROYECTOS = join(RAIZ, 'proyectos');
@@ -58,17 +59,26 @@ const ABRIR_OPFS = `Este proyecto guarda los archivos en el disco privado del na
 no lo deja usar si abres \`index.html\` con doble clic. Ábrelo con un servidor local: en VS Code, instala
 la extensión Live Server, haz clic derecho en \`index.html\` y elige «Open with Live Server».`;
 
-const LEEME_INICIAL = (titulo, slug, carpeta, archivo, modulos) => `# ${titulo}: el punto de partida
+const ABRIR_NODE = `Tiene dos partes. La primera funciona solo en el navegador, entre pestañas: ábrela con un servidor
+local, como la extensión Live Server de VS Code (clic derecho en \`index.html\`, «Open with Live Server»).
+Con doble clic anda en Chrome y Firefox, pero no en Safari, que no deja que dos pestañas de archivos
+de tu computadora se hablen. La segunda parte agrega un servidor hecho con Node: desde esta carpeta,
+en la terminal, \`node servidor.js\`, y abre la dirección que te muestra. Necesitas Node 22.13 o más nuevo.`;
 
-El HTML y el CSS ya están hechos. Tú escribes el JavaScript en \`${archivo}\`, paso a paso,
+const LEEME_INICIAL = (titulo, slug, carpeta, lista, modulos) => {
+  const nombres = lista.map((a) => `\`${a}\``).join(' y ');
+  return `# ${titulo}: el punto de partida
+
+El HTML y el CSS ya están hechos. Tú escribes el JavaScript en ${nombres}, paso a paso,
 siguiendo la guía: https://domina-js.pages.dev/proyectos/${slug}
 
 Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/final/
 
-Cada paso tiene su lugar en \`${archivo}\`, entre \`// PASO n\` y \`// FIN PASO n\`.
+Cada paso tiene su lugar en ${lista.length > 1 ? 'su archivo' : nombres}, entre \`// PASO n\` y \`// FIN PASO n\`.
 
-${modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
+};
 
 // Un proyecto para arreglar (// MODO: arreglar) empieza con la app entera, rota a propósito
 const LEEME_ARREGLAR = (titulo, slug, carpeta, archivo) => `# ${titulo}: el punto de partida
@@ -92,21 +102,24 @@ const usaWorker = (dirFinal) => {
 };
 /** ¿El app.js guarda en el disco privado del navegador (OPFS)? Chromium no lo deja usar con file:// */
 const usaOpfs = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /navigator\.storage\.getDirectory\(/.test(readFileSync(join(dirFinal, 'app.js'), 'utf8'));
-/** ¿Hay que servirla por http? Con módulos, con un Service Worker (sw.js), con un Web Worker o con OPFS: ninguno funciona con file:// */
-const necesitaServidor = (dirFinal) => (usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : usaOpfs(dirFinal) ? 'opfs' : null);
+/** ¿Hay que servirla por http? Con un servidor propio (servidor.js, que corre con Node), con módulos, con un Service Worker (sw.js), con un Web Worker o con OPFS: ninguno funciona con file:// */
+const necesitaServidor = (dirFinal) => (existsSync(join(dirFinal, 'servidor.js')) ? 'node' : usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : usaOpfs(dirFinal) ? 'opfs' : null);
 
 async function inicial(carpeta) {
   const base = join(PROYECTOS, carpeta);
   const final = join(base, 'final');
   const destino = join(base, 'inicial');
-  const archivo = await archivoDePasos(final);
+  const { archivos: dePasos, bloques } = await pasosDelProyecto(final);
+  const nombres = dePasos.map((x) => x.archivo);
   rmSync(destino, { recursive: true, force: true });
-  cpSync(final, destino, { recursive: true, filter: (origen) => !origen.endsWith(sep + archivo) && !origen.endsWith(sep + 'LEEME.md') });
-  const an = analizar(readFileSync(join(final, archivo), 'utf8'));
-  writeFileSync(join(destino, archivo), archivoEnPaso(an, 0));
+  // Ni los archivos de pasos (van como esqueleto), ni el LEEME, ni lo que deja el servidor al correr (la base de datos)
+  const fuera = (origen) => nombres.some((a) => origen.endsWith(sep + a)) || origen.endsWith(sep + 'LEEME.md') || /\.db(-wal|-shm)?$/.test(origen);
+  cpSync(final, destino, { recursive: true, filter: (origen) => !fuera(origen) });
+  for (const { archivo, an } of dePasos) writeFileSync(join(destino, archivo), archivoEnPaso(an, 0));
+  const an = dePasos[0].an;
   const titulo = readFileSync(join(base, 'README.md'), 'utf8').match(/^# \d+\. (.+)$/m)?.[1] ?? carpeta;
-  writeFileSync(join(destino, 'LEEME.md'), an.arreglar ? LEEME_ARREGLAR(titulo, slugDe(carpeta), carpeta, archivo) : LEEME_INICIAL(titulo, slugDe(carpeta), carpeta, archivo, necesitaServidor(final)));
-  console.log(`${carpeta}: inicial/ armado (${an.bloques.length} pasos)`);
+  writeFileSync(join(destino, 'LEEME.md'), an.arreglar ? LEEME_ARREGLAR(titulo, slugDe(carpeta), carpeta, nombres[0]) : LEEME_INICIAL(titulo, slugDe(carpeta), carpeta, nombres, necesitaServidor(final)));
+  console.log(`${carpeta}: inicial/ armado (${bloques.length} pasos)`);
 }
 
 // ── verificar ───────────────────────────────────────────────────
@@ -119,14 +132,18 @@ async function cargarPlaywright() {
   }
 }
 
+// Una prueba puede correr en tres lugares:
+//   - sin «donde», en la página (servida como file:// o por http, según el proyecto);
+//   - con «donde: 'servidor'», en la página servida por el servidor.js del proyecto, corriendo con Node;
+//   - con «donde: 'node'», en Node: su código es una función async que recibe la dirección del servidor.
 async function verificar(carpeta, pw) {
   const base = join(PROYECTOS, carpeta);
-  const archivo = await archivoDePasos(join(base, 'final'));
-  const an = analizar(readFileSync(join(base, 'final', archivo), 'utf8'));
+  const { archivos: dePasos, bloques } = await pasosDelProyecto(join(base, 'final'));
   const modulos = necesitaServidor(join(base, 'final'));
   const { pruebas } = await import(pathToFileURL(join(base, 'pruebas.mjs')).href);
-  const total = an.bloques.length;
+  const total = bloques.length;
   const fallas = [];
+  const conNode = pruebas.some((p) => p.donde);
 
   // Cada paso en la guía tiene su prueba, y cada prueba es de un paso que existe
   for (let n = 1; n <= total; n++) if (!pruebas.some((p) => p.paso === n)) fallas.push(`el PASO ${n} no tiene prueba`);
@@ -135,8 +152,8 @@ async function verificar(carpeta, pw) {
   const tmp = mkdtempSync(join(tmpdir(), 'proyecto-'));
   for (let k = 0; k <= total; k++) {
     const dir = join(tmp, `paso-${k}`);
-    cpSync(join(base, 'final'), dir, { recursive: true });
-    writeFileSync(join(dir, archivo), archivoEnPaso(an, k));
+    cpSync(join(base, 'final'), dir, { recursive: true, filter: (o) => !/\.db(-wal|-shm)?$/.test(o) });
+    for (const { archivo, an } of dePasos) writeFileSync(join(dir, archivo), archivoEnPaso(an, k));
     // Un contexto nuevo por paso: así lo que guarda un paso (localStorage) no le llega al siguiente
     const contexto = await navegador.newContext();
     const pagina = await contexto.newPage();
@@ -147,28 +164,81 @@ async function verificar(carpeta, pw) {
     await pagina.goto(servidor ? `http://127.0.0.1:${servidor.address().port}/index.html` : pathToFileURL(join(dir, 'index.html')).href);
     await pagina.waitForTimeout(modulos ? 400 : 150);
     if (errores.length) fallas.push(`después del PASO ${k}, la página da errores: ${errores.join(' | ')}`);
+    // El servidor del proyecto, con Node, si alguna prueba lo usa (antes de escribirlo, no contesta)
+    const node = conNode ? await correrNode(dir) : null;
+    let paginaNode = null;
     // Las pruebas de los pasos hechos pasan; la del paso siguiente todavía no
     for (const prueba of pruebas.filter((p) => p.paso <= k + 1)) {
       let ok = false;
       try {
-        ok = (await pagina.evaluate(prueba.codigo)) === true;
+        if (prueba.donde === 'node') ok = node.listo && (await conLimite(prueba.codigo(node.base), 6000)) === true;
+        else if (prueba.donde === 'servidor') {
+          if (node.listo && !paginaNode) {
+            paginaNode = await contexto.newPage();
+            paginaNode.on('pageerror', (e) => errores.push(`(servida por Node) ${e.message}`));
+            await paginaNode.goto(`${node.base}/`);
+            await paginaNode.waitForTimeout(600);
+          }
+          ok = node.listo && (await paginaNode.evaluate(prueba.codigo)) === true;
+        } else ok = (await pagina.evaluate(prueba.codigo)) === true;
       } catch {}
       if (prueba.paso <= k && !ok) fallas.push(`después del PASO ${k} falla la prueba del PASO ${prueba.paso}: ${prueba.que}`);
       if (prueba.paso === k + 1 && ok) fallas.push(`la prueba del PASO ${prueba.paso} ya pasa antes de escribirlo: ${prueba.que}`);
     }
+    if (node?.errores().length) fallas.push(`después del PASO ${k}, el servidor da errores: ${node.errores().join(' | ')}`);
     await contexto.close();
     servidor?.close();
+    await node?.cerrar();
   }
   await navegador.close();
   rmSync(tmp, { recursive: true, force: true });
 
   // inicial/ debe ser exactamente el esqueleto que sale de final/
-  const ini = join(base, 'inicial', archivo);
-  if (!existsSync(ini)) fallas.push('falta inicial/ (node herramientas/proyectos.mjs inicial)');
-  else if (readFileSync(ini, 'utf8') !== archivoEnPaso(an, 0)) fallas.push(`inicial/${archivo} no coincide con final/: vuelve a armarlo`);
+  for (const { archivo, an } of dePasos) {
+    const ini = join(base, 'inicial', archivo);
+    if (!existsSync(ini)) fallas.push(`falta inicial/${archivo} (node herramientas/proyectos.mjs inicial)`);
+    else if (readFileSync(ini, 'utf8') !== archivoEnPaso(an, 0)) fallas.push(`inicial/${archivo} no coincide con final/: vuelve a armarlo`);
+  }
 
   console.log(fallas.length ? `${carpeta}: ${fallas.length} fallas\n  - ${fallas.join('\n  - ')}` : `${carpeta}: los ${total} pasos funcionan`);
   return fallas.length === 0;
+}
+
+const conLimite = (promesa, ms) => Promise.race([promesa, new Promise((_, no) => setTimeout(() => no(new Error('tardó demasiado')), ms))]);
+
+/** Un puerto libre: se abre un servidor en el puerto 0 y se mira cuál le tocó */
+const puertoLibre = () => new Promise((listo) => {
+  const s = createServer().listen(0, '127.0.0.1', () => {
+    const { port } = s.address();
+    s.close(() => listo(port));
+  });
+});
+
+/** Corre `node servidor.js` en la carpeta, con PUERTO, y espera a que conteste (o a que pasen 3 segundos) */
+async function correrNode(dir) {
+  const puerto = await puertoLibre();
+  const base = `http://127.0.0.1:${puerto}`;
+  const hijo = spawn(process.execPath, ['servidor.js'], { cwd: dir, env: { ...process.env, PUERTO: String(puerto), NODE_NO_WARNINGS: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  let termino = false;
+  hijo.stderr.on('data', (d) => (stderr += d));
+  hijo.stdout.on('data', () => {});
+  hijo.on('exit', () => (termino = true));
+  let listo = false;
+  for (let i = 0; i < 30 && !termino && !listo; i++) {
+    try {
+      await fetch(`${base}/`, { signal: AbortSignal.timeout(300) });
+      listo = true;
+    } catch {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  return {
+    base,
+    listo,
+    errores: () => (stderr.trim() ? [stderr.trim().split('\n').slice(0, 3).join(' / ')] : []),
+    cerrar: () => (termino ? Promise.resolve() : new Promise((r) => { hijo.on('exit', r); hijo.kill(); })),
+  };
 }
 
 /** Un servidor de archivos mínimo en un puerto libre, para las páginas con módulos */

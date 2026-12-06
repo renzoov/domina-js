@@ -1,9 +1,8 @@
 ---
 // Un paso de la guía de un proyecto. El título y la solución salen del app.js final
-// (bloque «// PASO n»); la explicación, la comprobación y las pistas van como hijos, en el MDX.
-import { readFileSync } from 'node:fs';
+// (bloque «// PASO n»; en un proyecto con servidor, algunos pasos están en servidor.js); la explicación, la comprobación y las pistas van como hijos, en el MDX.
 import { join } from 'node:path';
-import { analizar, paso, archivoDePasos } from '../../lib/pasos-proyecto.mjs';
+import { paso, pasosDelProyecto } from '../../lib/pasos-proyecto.mjs';
 import CodigoPaso from './CodigoPaso.astro';
 
 interface Props {
@@ -15,8 +14,9 @@ interface Props {
 }
 const { n, proyecto, slug } = Astro.props;
 const dirFinal = join(process.cwd(), 'proyectos', proyecto, 'final');
-const archivo = await archivoDePasos(dirFinal);
-const an = analizar(readFileSync(join(dirFinal, archivo), 'utf8'));
+const delPaso = (await pasosDelProyecto(dirFinal)).de(n);
+if (!delPaso) throw new Error(`Proyecto ${proyecto}: no existe el PASO ${n}`);
+const { archivo, an } = delPaso;
 const datos = paso(an, n);
 const titulo = datos.titulo.charAt(0).toUpperCase() + datos.titulo.slice(1);
 const id = `proyecto/${slug}/paso-${n}`;

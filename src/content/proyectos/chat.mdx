@@ -1,0 +1,504 @@
+---
+slug: chat
+carpeta: 26-chat
+horas: 7
+intro: 'Tambo es un chat con cuatro salas y un <b>marcador de estadio</b> que cuenta lo que te falta leer. Primero funciona <b>entre las pestañas</b> de tu navegador, sin servidor: con <code>BroadcastChannel</code>, latidos para saber quién está y <b>una sola pestaña líder</b> elegida con Web Locks. Después, el mismo chat pasa a un <b>servidor Node sin librerías</b>: <code>node:http</code>, <b>Server-Sent Events</b> que se reconectan solos, el historial en <code>node:sqlite</code> y un servidor que no le cree nada a nadie. <b>El HTML, el CSS y la gente de Tambo ya están hechos</b>: tú escribes el JavaScript en 12 pasos, 8 en el navegador y 4 en el servidor.'
+lecciones: [navegador/web-workers, navegador/tiempo-real, navegador/guardar-datos, servidor/servidor-http, servidor/event-loop-node, servidor/sqlite, servidor/seguridad-node, navegador/seguridad, biblioteca-estandar/intl]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Una sola pestaña manda: el candado que no se suelta
+
+En [Web Workers y mensajería](/navegador/web-workers) viste `BroadcastChannel` (mensajes entre pestañas) y `navigator.locks.request()` (turnos para algo que no deben hacer dos a la vez). Juntos sirven para algo muy común: **elegir una pestaña líder**, la única que hace lo que no se debe repetir. En Tambo, guardar el historial y hacer hablar a Rosa y Lucho: si lo hiciera cada pestaña, cada frase saldría tres veces.
+
+El truco es pedir el candado y **no soltarlo nunca**. `request()` le da el candado a la función mientras la promesa que devuelve no termine; si devuelve una promesa que no termina jamás, el candado queda tomado hasta que se cierre la pestaña.
+
+```js
+navigator.locks.request('tambo-lider', () => {
+  console.log('Ahora mando yo');
+  return new Promise(() => {});   // no termina nunca: el candado es mío mientras viva la pestaña
+});
+```
+
+Las demás pestañas que piden el mismo candado **esperan en la fila**, sin hacer nada. Cuando la líder se cierra (o se cuelga y el navegador la mata), el navegador le da el candado a la siguiente, y su función recién ahí empieza a correr. No hace falta avisar ni votar: el navegador ya lleva la fila. Con `await navigator.locks.query()` ves quién lo tiene y quién espera.
+
+### Quién está: latidos
+
+Saber quién está conectado parece fácil («cuando se va, que avise»), pero una pestaña que se cuelga, una laptop que se duerme o un wifi que se corta no avisan nada. Por eso cada pestaña da un **latido**: cada 5 segundos dice «sigo aquí, soy Ana». La que no late en 12 segundos, se fue. El «adiós» al cerrar (`pagehide`) es un extra, para que se note enseguida.
+
+### Server-Sent Events, del lado del servidor
+
+En [Tiempo real](/navegador/tiempo-real) usaste `EventSource` en el navegador. Del otro lado, un servidor SSE es una respuesta HTTP que **no se cierra**: se mandan los encabezados y, cada vez que pasa algo, se escribe un evento.
+
+```js
+respuesta.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+respuesta.write('retry: 2000\n\n');                        // si se corta, reintenta a los 2 segundos
+respuesta.write('id: 41\ndata: {"texto":"hola"}\n\n');     // un evento: termina con una línea vacía
+respuesta.write(': esto es un comentario\n\n');            // no llega como evento: sirve para no callarse
+```
+
+Cada evento son líneas `campo: valor` y termina en una línea vacía. **`data:`** es lo que llega en `evento.data`. **`id:`** es el número del evento: si la conexión se corta, `EventSource` se reconecta solo y manda el último id que recibió en el encabezado **`Last-Event-ID`**, para que el servidor le reenvíe lo que se perdió.
+
+¿Y no se llena el servidor de conexiones abiertas? No: en Node, una conexión abierta no ocupa ningún hilo, solo es un objeto que espera. El [event loop](/servidor/event-loop-node) atiende a la que tenga algo que hacer, y a las demás ni las mira.
+
+### Leer lo que te mandan, sin creerle
+
+En Node, el cuerpo de un pedido (`POST`) llega **de a trozos**: el pedido es un stream, y se recorre con `for await` ([Archivos y streams](/servidor/archivos-y-streams)). Como cualquiera puede mandar cualquier cosa (con `curl`, con un script), hay que poner un tope antes de juntarlo todo:
+
+```js
+let texto = '';
+for await (const trozo of pedido) {
+  texto += trozo;
+  if (texto.length > 4096) return null;   // nadie manda un mensaje de chat de 1 GB
+}
+```
+
+Y después revisar cada campo, como en [Seguridad en Node](/servidor/seguridad-node): quién es, en qué sala, qué tan largo, qué tan seguido. Del lado del navegador, el texto de otros se pinta siempre con `textContent` ([Seguridad en el navegador](/navegador/seguridad)). Además, el servidor manda un encabezado **`Content-Security-Policy`**, que le dice al navegador que solo ejecute scripts de este mismo sitio: si algún día se cuela un `<script>`, no corre.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Para la parte A (pasos 1 a 7), ábrelo con Live Server** (en VS Code, clic derecho en `index.html` › «Open with Live Server»). Con doble clic anda en Chrome y Firefox, pero no en Safari.
+3. **Para la parte B (pasos 8 a 12) necesitas Node 22.13 o más nuevo** (`node --version`). Desde la carpeta, en una terminal: `node --watch servidor.js`. Con `--watch`, el servidor se reinicia solo cada vez que guardas.
+4. **Abre la consola** (F12): cada paso tiene un «Cómo comprobarlo» que la usa.
+
+Hay tres archivos con JavaScript:
+
+- **`guion.js`**, ya hecho: la gente de Tambo (`PERSONAS`, con su color y Ana con su foto), las salas (`SALAS`), la conversación de ejemplo (`historialInicial()`) y **`correrGuion()`**, que hace que Rosa y Lucho escriban solos cada tanto. Funciona en el navegador (con `<script>`) y en Node (con `import`).
+- **`app.js`**, el navegador: los pasos 1 a 7 y el 12. Arriba ya están `estado`, `marcarLeidos()` y un `transporte` que, por ahora, solo se habla a sí mismo.
+- **`servidor.js`**, Node: los pasos 8 a 11. Arriba ya están los `import` y el `PUERTO`.
+
+<Nota tipo="consejo">
+**Para probar entre pestañas**, abre Tambo en dos ventanas una al lado de la otra. Arriba a la izquierda, en «Hola, Ana», elige otra persona en una de ellas: cada pestaña se acuerda de quién es (en `sessionStorage`, que es de cada pestaña).
+</Nota>
+
+## El paso a paso
+
+### Parte A: entre pestañas, sin servidor
+
+<Paso n={1} proyecto="26-chat" slug="chat">
+
+La sala y el marcador.
+
+**Un mensaje** es un objeto: `{ id, sala, persona, texto, foto, hora }`, con la hora en milisegundos, como `Date.now()`. **`crearMensaje(m)`** clona la plantilla `<template id="tpl-mensaje">` y la llena. El texto va con **`textContent`**: lo escribió otra persona, y si trae `<img onerror=…>`, se ve tal cual y no se ejecuta. La hora sale de un **`Intl.DateTimeFormat`** con horas y minutos ([Intl](/biblioteca-estandar/intl)), y va en un `<time>` con su `dateTime`. Si el mensaje trae foto, se agrega la imagen, con el texto del mensaje como `alt`.
+
+**`avatar(nodo, persona)`** pinta el cuadradito de cada persona: la foto si tiene (Ana), y si no, la inicial sobre su color.
+
+**`pintarSala()`** pone el título, la etiqueta y el `placeholder` de la caja, y cambia todos los mensajes de la lista con `replaceChildren`. Después baja hasta el final, pinta la **guía** de horas de arriba («09:12 — 09:17 · hoy») y las fotos de la sala, a la derecha.
+
+**El marcador.** **`sinLeer(sala)`** cuenta los mensajes de otros que llegaron después de la última vez que miraste esa sala (`estado.leidos`). **`pintarMarcador()`** recorre los cuatro botones: el número con dos cifras (`padStart`), apagado si es `00`, con un saltito si subió. La sala abierta se marca con `aria-current` y dice «En vivo»; las demás muestran **`resumen(sala)`**: quién habló último y qué dijo, o «mandó una foto». Como el número se ve pero no se lee, cada botón lleva un `ariaLabel` completo («#fulbito: 12 sin leer. Lucho: Faltan dos…»).
+
+**`pintar()`** llama a todo, y el arranque la llama una vez.
+
+<Comprueba>
+
+Recarga: se ven los cinco mensajes de `#viaje-cusco`, con la foto de Machu Picchu, y el marcador dice `02`, `04`, `00` y `12`. En la consola:
+
+```js
+sinLeer('fulbito')          // 12
+resumen('recetas')          // "Mati mandó una foto"
+crearMensaje({ id: 'x', sala: 'general', persona: 'rosa', texto: '<b>hola</b>', foto: null, hora: Date.now() }).textContent
+                            // incluye "<b>hola</b>", con los signos: no es negrita
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `plantilla.content` es un fragmento: clona su `firstElementChild` con `cloneNode(true)`, o vas a tener un fragmento que se vacía al agregarlo.
+- `estado.leidos` ya viene armado: `marcarLeidos()` deja sin leer los últimos de cada sala, como en una primera visita (`SIN_LEER` de `guion.js`).
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="26-chat" slug="chat">
+
+Enviar, recibir y cambiar de sala.
+
+**`enviar(texto)`** arma el mensaje (con `crypto.randomUUID()` como id y `tipo: 'mensaje'`) y se lo da a **`transporte.enviar()`**. Por ahora el transporte se lo devuelve a sí mismo; en el paso 3 lo vas a cambiar por uno entre pestañas, y en el 12 por uno con el servidor, sin tocar `enviar`.
+
+**`procesar(dato)`** recibe todo lo que llega por el transporte y, según su `tipo`, decide qué hacer. Por ahora solo hay mensajes: van a **`recibir()`**.
+
+**`recibir(m)`** primero mira si ya tiene ese id: más adelante, el servidor te devuelve tu propio mensaje, y no debe salir dos veces. Si es de la sala abierta, agrega **un solo** nodo, sin repintar la lista. Si estabas al final, baja; si estabas leyendo más arriba, no te mueve. Si no es de la sala abierta, solo sube su número en el marcador.
+
+**`cambiarSala(sala)`** marca la sala como leída y repinta. Un solo oyente en `.filas` atiende los cuatro botones, con `closest('.f')`. El `submit` del formulario evita que se recargue la página, recorta el texto y vacía la caja.
+
+<Comprueba>
+
+Escribe un mensaje y apriétale Intro: aparece al final, con tu nombre en ámbar. Escribe `<img src=x onerror="alert(1)">`: se ve el texto y no salta ninguna alerta. Haz clic en `#fulbito`: se abre con sus 12 mensajes y su número pasa a `00`.
+
+</Comprueba>
+
+<Pistas>
+
+- `recibir({ tipo, ...m })` separa el `tipo` del resto: el mensaje se guarda sin él.
+- Para saber si estabas al final: `lista.scrollHeight - lista.scrollTop - lista.clientHeight` es lo que falta para llegar abajo. Con menos de 80 píxeles, cuenta como al final.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="26-chat" slug="chat">
+
+Hablar con las otras pestañas.
+
+**`transportePestanas()`** abre un `BroadcastChannel('tambo')` y procesa todo lo que llega por él. Devuelve un transporte nuevo: un objeto con `enviar(dato)`, que publica en el canal y además procesa aquí mismo, porque **un canal no le entrega a una pestaña lo que ella misma publicó**.
+
+Lo que viaja por el canal se copia con el algoritmo de `structuredClone`: objetos, arreglos, fechas, `Map`… pero no funciones ni nodos del DOM. Por eso los mensajes son datos sueltos.
+
+**`pintarConexion()`** escribe el estado debajo de «Tambo»: «Solo esta pestaña», «Entre pestañas», «Servidor en vivo» o «Reconectando…».
+
+**`conectar()`** elige el transporte. Por ahora siempre es el de pestañas; en el paso 12 va a preguntar primero si hay un servidor. Es `async` desde ya, y el arranque guarda su promesa en **`listo`**.
+
+<Comprueba>
+
+Abre Tambo en dos pestañas, una al lado de la otra. Escribe en una: aparece en las dos. Debajo de «Tambo» dice «Entre pestañas». En la consola de una de ellas:
+
+```js
+new BroadcastChannel('tambo').postMessage({ tipo: 'mensaje', id: 'p3', sala: 'viaje-cusco', persona: 'mati', texto: 'Desde la consola', foto: null, hora: Date.now() })
+```
+
+Le llega a la otra pestaña. ¿Y a la misma? También: el canal de la consola es otro objeto, y un canal sí le entrega a los demás canales de la misma pestaña.
+
+</Comprueba>
+
+<Pistas>
+
+- No escribas `transporte = …` dentro de `transportePestanas()`: que lo devuelva, y que `conectar()` lo guarde. Así se puede cambiar por otro.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="26-chat" slug="chat">
+
+Quién está conectado.
+
+**Cada pestaña** tiene un id propio (`pestana`, ocho letras de un UUID). **`latir()`** manda un `{ tipo: 'latido', persona, pestana }` y **`despedirse()`**, un `adios`. En `procesar()`, los dos van a **`verPresencia()`**, que anota en `estado.pestanas` la hora del último latido de cada pestaña y persona, o la borra si se despidió.
+
+Cuando llega el latido de una pestaña **nueva**, se le contesta enseguida con otro: si no, la que recién se abre tendría que esperar 5 segundos para ver a las demás.
+
+**`conectados()`** recorre `estado.pestanas`, borra las que no laten hace más de 12 segundos y devuelve un `Map` de persona → cuántas pestañas tiene abiertas. **`pintarConectados()`** arma la lista de la derecha con la plantilla `tpl-persona`: primero los conectados, «tú · 2 pestañas» para ti, «en línea» o «desconectado» para los demás, y el punto ámbar con un tamaño según cuántos mensajes mandó hoy.
+
+**Cambiar de persona**, con el `<select>` de arriba: la pestaña se despide como la de antes, guarda la nueva en `sessionStorage` y late como la nueva. Y al cerrarse (`pagehide`), se despide.
+
+En el arranque, un latido apenas se conecta, y después uno cada 5 segundos, que de paso repinta la lista y el marcador (así se borran los que se fueron).
+
+<Comprueba>
+
+Con dos pestañas abiertas, a la derecha dice «Ana · tú · 2 pestañas». Cambia una a Rosa: Rosa aparece «en línea» en la otra. Cierra esa pestaña: Rosa pasa a «desconectado» al instante (por el adiós). En la consola:
+
+```js
+conectados()          // Map(1) { 'ana' => 1 }
+estado.pestanas       // Map con 'a1b2c3d4/ana' → la hora de su último latido
+```
+
+</Comprueba>
+
+<Pistas>
+
+- La clave de `estado.pestanas` es `pestaña/persona`, y no solo la pestaña: en el paso 6, el guion da latidos de Rosa y de Lucho con la misma pestaña, `'guion'`.
+- Para ordenar con los conectados primero: `sort((a, b) => cuenta.has(b) - cuenta.has(a))`. Restar dos booleanos da `1`, `0` o `-1`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="26-chat" slug="chat">
+
+«Está escribiendo…».
+
+**Mientras escribes**, el evento `input` de la caja avisa `{ tipo: 'escribiendo', persona, sala }`, pero como mucho **una vez cada 2 segundos**: no hace falta un aviso por cada tecla, ni que la red se llene de ellos.
+
+**`verEscribiendo()`** anota en `estado.escribiendo` hasta cuándo vale el aviso: 5 segundos. Si en ese tiempo llega otro, se estira; si no, vence solo. Un `setTimeout` repinta cuando vence, y en `recibir()`, que esa persona mande su mensaje borra su aviso al instante.
+
+**`quienesEscriben(sala)`** devuelve los nombres con un aviso vigente en esa sala, y **`pintarEscribiendo()`** los junta con un **`Intl.ListFormat`**: «Rosa está escribiendo…», «Rosa y Lucho están escribiendo…», «Rosa, Lucho y Mati están escribiendo…». El que escribe en otra sala aparece en el marcador («Lucho escribe…»), y en la lista de la derecha dice «escribiendo…».
+
+<Comprueba>
+
+Con dos pestañas, una como Ana y otra como Rosa, escribe en la de Rosa sin enviar: en la de Ana aparece «Rosa está escribiendo…» y, si dejas de escribir, se va a los 5 segundos. En la consola:
+
+```js
+new Intl.ListFormat('es', { type: 'conjunction' }).format(['Rosa', 'Lucho', 'Mati'])   // "Rosa, Lucho y Mati"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- Tus propios avisos también llegan a `verEscribiendo` (el transporte los procesa aquí mismo): ignora los de `estado.yo`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="26-chat" slug="chat">
+
+Una sola pestaña líder.
+
+**`elegirLider()`** pide el candado `tambo-lider` con `navigator.locks.request()` y devuelve una promesa que no termina nunca, como en [Lo nuevo](#una-sola-pestaña-manda-el-candado-que-no-se-suelta). Cuando el navegador le da el candado, la pestaña:
+
+- marca `estado.lider` y lo muestra («Entre pestañas · líder»);
+- arranca **`correrGuion()`** (de `guion.js`), pasándole qué hacer cuando Rosa o Lucho escriben, envían o laten: mandarlo por el transporte, como cualquier pestaña.
+
+**El historial.** La líder guarda los últimos 500 mensajes en `localStorage` cada vez que recibe uno (**`guardarHistorial()`**); las demás no lo tocan, así nunca se pisan. Al abrir, todas lo leen con **`leerHistorial()`**: `localStorage` es de todo el sitio, no de cada pestaña ([Guardar datos](/navegador/guardar-datos)).
+
+`conectar()` llama a `elegirLider()` después de abrir el canal. No hay que esperarlo: la pestaña que no es líder queda en la fila sin trabar nada.
+
+<Comprueba>
+
+Abre dos pestañas. En una dice «Entre pestañas · líder». A los pocos segundos, Rosa y Lucho aparecen en línea y empiezan a escribir, **una sola vez** cada frase. Cierra la líder: la otra pasa a líder y Rosa y Lucho siguen. En la consola:
+
+```js
+await navigator.locks.query()   // held: [{ name: 'tambo-lider', … }], pending: las que esperan
+```
+
+Recarga: tus mensajes siguen ahí.
+
+</Comprueba>
+
+<Pistas>
+
+- Si cada pestaña corre el guion, es que la función de `request()` termina: revisa que devuelva `new Promise(() => {})` y no `Promise.resolve()`.
+- En las DevTools, Aplicación › Almacenamiento local, se ve `tambo:historial` crecer con cada mensaje.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="26-chat" slug="chat">
+
+«Hace 5 min» y la cinta del estadio.
+
+**`haceCuanto(hora)`** usa un **`Intl.RelativeTimeFormat`** en español, corto y con `numeric: 'auto'`. El formato no elige la unidad: eso lo haces tú. Se calcula la diferencia en segundos (negativa, porque es pasado) y se usa la primera unidad que alcance: días, horas o minutos. Así salen «hace 30 min», «hace 2 h» o «ayer» (`numeric: 'auto'` dice «ayer» en vez de «hace 1 día»). Con menos de un minuto, «recién».
+
+Se usa en dos lugares. En el **marcador**, si el último mensaje de una sala tiene más de 15 minutos, en vez del texto dice cuándo fue («Carmen · hace 30 min»). Y en la lista de la derecha, para los desconectados: «escribió hace 4 min». Como el arranque repinta cada 5 segundos, los tiempos se van poniendo al día solos.
+
+**`pintarCinta()`** arma la cinta de abajo: el último mensaje de cada una de las otras salas y, al final, el estado («PESTAÑAS · esta pestaña es la líder · 31 mensajes»). La cinta tiene `aria-hidden`: todo lo que dice ya está en la página, y un lector de pantalla no tiene por qué leerlo dos veces.
+
+<Comprueba>
+
+El marcador dice «Carmen · hace 30 min» en `#general`, y la cinta pasa lo último de `#general`, `#recetas` y `#fulbito`. En la consola:
+
+```js
+haceCuanto(Date.now() - 2 * 60 * 60 * 1000)   // "hace 2 h"
+haceCuanto(Date.now() - 24 * 60 * 60 * 1000)  // "ayer"
+```
+
+Con esto, la parte A está completa.
+
+</Comprueba>
+
+<Pistas>
+
+- `relativo.format(-2, 'hour')` es «hace 2 h», y `relativo.format(2, 'hour')`, «dentro de 2 h»: el signo dice si es pasado o futuro.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: con un servidor Node
+
+<Paso n={8} proyecto="26-chat" slug="chat">
+
+Servir la página con `node:http`.
+
+**`createServer(atender)`** crea el servidor ([Un servidor HTTP desde cero](/servidor/servidor-http)). **`atender(pedido, respuesta)`** se llama con cada pedido. Lee la ruta con `new URL(pedido.url, …)` y busca en el objeto **`rutas`** una función para `'GET /estado'`, `'POST /enviar'`… Los pasos que siguen las van agregando. Si no hay, y es un `GET`, es un archivo de la página. Un error inesperado queda en la terminal y contesta 500.
+
+**`servirArchivo(ruta, respuesta)`** arma la ruta del archivo con `resolve()` y lo manda con su tipo (`Content-Type`), que sale de la extensión. Dos cuidados:
+
+- `resolve()` deshace los `..`. Si el archivo queda **fuera de la carpeta**, no se sirve: si no, alguien pediría `/..%2F..%2Fsecretos.txt` y se llevaría cualquier archivo de tu computadora.
+- Solo se sirven los tipos de la lista: ni la base de datos (`tambo.db`) ni nada que no sea de la página.
+
+**`responder(respuesta, codigo, cuerpo)`** contesta un JSON. En el arranque, `servidor.listen(PUERTO)`.
+
+<Comprueba>
+
+En la terminal, `node --watch servidor.js` dice «Tambo está en http://localhost:3000». Ábrelo: Tambo funciona igual que antes, entre pestañas (todavía no habla con el servidor). En otra terminal:
+
+```
+curl -i http://localhost:3000/estilos.css
+curl -i http://localhost:3000/..%2Fservidor.js
+```
+
+El primero da `200` con `Content-Type: text/css`; el segundo, `404`.
+
+</Comprueba>
+
+<Pistas>
+
+- `extname('/fotos/ana.jpg')` es `'.jpg'`.
+- Compara con `CARPETA + sep`, no solo con `CARPETA`: si no, una carpeta vecina llamada `26-chat-secreto` pasaría la prueba.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="26-chat" slug="chat">
+
+Tiempo real con Server-Sent Events.
+
+**`GET /eventos`** contesta con `Content-Type: text/event-stream` y no termina: escribe `retry: 2000` y guarda la respuesta en el `Set` **`clientes`**. Cuando el navegador se va (cierra la pestaña, se corta la red), el pedido avisa con `close`, y se saca del `Set`. Rosa y Lucho viven en el servidor, así que a cada conexión nueva se le manda enseguida su latido.
+
+**`emitir(dato, id)`** escribe un evento en todas las respuestas abiertas: `data:` con el JSON y, si tiene, `id:`. **`publicar(dato)`** es lo que usan todos para emitir; en el paso 10 va a guardar los mensajes antes.
+
+**`POST /enviar`** lee el cuerpo con **`leerJson()`**, que lo junta de a trozos con `for await` y corta pasados los 4 KB, y lo publica. Contesta `204`: todo bien, sin nada que decir.
+
+**`GET /estado`** dice que este es el servidor de Tambo y cuántos están conectados. El paso 12 la usa para saber si hay servidor.
+
+**Un comentario cada 15 segundos** (`: sigo aquí`) evita que algún equipo en el camino corte la conexión por estar callada. Y **`empezarGuion()`** arranca a Rosa y Lucho en el servidor: ya no hace falta una pestaña líder.
+
+<Comprueba>
+
+En una terminal, deja escuchando los eventos:
+
+```
+curl -N http://localhost:3000/eventos
+```
+
+En otra, manda un mensaje:
+
+```
+curl -X POST http://localhost:3000/enviar -H "Content-Type: application/json" -d "{\"tipo\":\"mensaje\",\"id\":\"curl-1\",\"sala\":\"general\",\"persona\":\"carmen\",\"texto\":\"Hola desde curl\"}"
+```
+
+En la primera aparece `data: {"tipo":"mensaje",…}`, y cada tanto, lo que escriben Rosa y Lucho.
+
+</Comprueba>
+
+<Pistas>
+
+- Cada evento termina con **dos** saltos de línea (`\n\n`): sin la línea vacía, el navegador sigue esperando el resto.
+- `respuesta.write()` no cierra la respuesta; `end()` sí. En `/eventos`, nunca llames a `end()`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="26-chat" slug="chat">
+
+El historial en `node:sqlite`, y ponerse al día al reconectar.
+
+**La base de datos** se abre con `new DatabaseSync('tambo.db')`, que crea el archivo si no existe ([Bases de datos con node:sqlite](/servidor/sqlite)). La tabla `mensajes` tiene un número **`n`** que crece solo (`AUTOINCREMENT`): es el id de cada evento. El `id` del mensaje es `UNIQUE`: con `INSERT OR IGNORE`, uno repetido no se guarda dos veces. Si la tabla está vacía, se llena con la conversación de ejemplo.
+
+Las consultas se **preparan** una vez (`db.prepare`), con `?` en lugar de los valores. Así el texto de un mensaje nunca se mezcla con el SQL, y nadie puede colar un `'; DROP TABLE mensajes; --`.
+
+**`guardar(m)`** devuelve el número del mensaje nuevo (`lastInsertRowid`), o `null` si ya estaba. **`publicar()`** ahora guarda cada mensaje antes de emitirlo, y lo emite con su número como `id:`.
+
+**`GET /historial`** devuelve los últimos 500 y el número del último. **`reenviarDesde(ultimo, respuesta)`** le manda a una conexión nueva lo que vino después de ese número. Lo toma del encabezado `Last-Event-ID`, que el navegador manda solo al reconectar, o de `?desde=` (la primera vez lo pone el paso 12, porque `EventSource` no deja poner encabezados).
+
+`DatabaseSync` es **síncrona**: mientras corre una consulta, el event loop espera. Para un chat chico son microsegundos; con miles de mensajes por segundo, convendría una base de datos aparte.
+
+<Comprueba>
+
+```
+curl http://localhost:3000/historial
+curl -N -H "Last-Event-ID: 25" http://localhost:3000/eventos
+```
+
+El primero trae los mensajes y `"ultimo"`; el segundo, enseguida, los mensajes 26 en adelante, cada uno con su `id:`. Corta el servidor y vuelve a correrlo: los mensajes siguen ahí, en `tambo.db`.
+
+</Comprueba>
+
+<Pistas>
+
+- `lastInsertRowid` puede ser un `BigInt` si el número es muy grande: pásalo por `Number()` antes de usarlo como id.
+- Las filas de `all()` son objetos con todas las columnas, también `n`. Sácala con `({ n, ...m }) => m`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={11} proyecto="26-chat" slug="chat">
+
+No confiar en lo que llega.
+
+**`validar(dato)`** revisa todo lo que entra por `POST /enviar` y devuelve el error con su código, o `null` si está bien:
+
+- el tipo es uno de los cuatro, y la persona y la sala existen (`Object.hasOwn`, para que `__proto__` no cuente como persona). Si no, `400`;
+- un mensaje trae su id, texto y no más de 500 letras (si no, `413`: demasiado grande);
+- y nadie manda **más de 5 mensajes en 10 segundos**: `recientes` guarda las horas de los últimos de cada persona, y el sexto recibe un **`429`** («más despacio»).
+
+**`limpiar(dato)`** arma el dato **de nuevo**, con solo los campos que el servidor conoce, el texto recortado, sin foto y con la hora del servidor. Así nadie manda campos de más, una foto de otro lado o un mensaje con fecha de 1970.
+
+**`ponerEncabezados()`** agrega a todas las respuestas:
+
+- **`Content-Security-Policy`**, para que el navegador solo cargue scripts, estilos y fotos de este mismo sitio;
+- **`X-Content-Type-Options: nosniff`**, para que no adivine tipos de archivo;
+- **`Referrer-Policy`**, para no contar a otros sitios de dónde vienes.
+
+<Comprueba>
+
+Manda seis mensajes seguidos con `curl` (la flecha ↑ y Intro, rápido): el sexto contesta `429` con «Más despacio…». Y:
+
+```
+curl -i -X POST http://localhost:3000/enviar -H "Content-Type: application/json" -d "{\"tipo\":\"mensaje\",\"id\":\"x\",\"sala\":\"secreta\",\"persona\":\"carmen\",\"texto\":\"hola\"}"
+curl -I http://localhost:3000/
+```
+
+El primero da `400` («Esa sala no existe»). El segundo muestra los encabezados de seguridad.
+
+</Comprueba>
+
+<Pistas>
+
+- La CSP no deja ejecutar scripts escritos dentro del HTML. Tambo no tiene ninguno; si agregas uno, va en un archivo `.js`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={12} proyecto="26-chat" slug="chat">
+
+El cliente habla con el servidor.
+
+**`hayServidor()`** pregunta `GET estado`. Si contesta un JSON, la página la sirvió `servidor.js`; si da 404 (Live Server) o falla, no hay servidor y Tambo sigue entre pestañas. Con doble clic (`file:`), ni pregunta.
+
+**`conectarServidor()`**:
+
+1. Trae el **historial** del servidor y lo usa en vez del de `localStorage`.
+2. Abre un **`EventSource`** a `eventos?desde=` con el número del último mensaje: lo que llegue entre el historial y la conexión no se pierde. Cada evento va a `procesar()`, el mismo de siempre. Si se abre, dice «Servidor en vivo» y late; si se corta, «Reconectando…». No hay que reconectar a mano: `EventSource` lo hace solo, cada 2 segundos (el `retry`), y manda el `Last-Event-ID`.
+3. Cambia el **transporte** por uno que manda cada dato con `fetch` a `POST enviar`. Con `keepalive: true`, el «adiós» sale aunque la pestaña se esté cerrando. Si el servidor no acepta (un `429`, un `413`), **`avisar()`** muestra su error y `enviar()` devuelve `false`, para que el texto vuelva a la caja.
+
+Ojo: este transporte **no** procesa aquí mismo lo que envía. Tu mensaje te llega de vuelta por el `EventSource`, ya guardado y con la hora del servidor, como a todos. Por eso `recibir()` revisaba los ids.
+
+`conectar()` ahora pregunta primero si hay servidor y, si hay, no abre el canal ni elige líder.
+
+<Comprueba>
+
+Con `node --watch servidor.js`, abre `http://localhost:3000` en dos pestañas: dicen «Servidor en vivo» y conversan entre ellas. Corta el servidor (`Ctrl+C`): las dos dicen «Reconectando…». Mientras tanto, nada se pierde: vuelve a correrlo y, en unos segundos, «Servidor en vivo». Desde otra computadora de tu red, con la IP de la tuya (`http://192.168.x.x:3000`), también funciona.
+
+</Comprueba>
+
+<Pistas>
+
+- Si tus mensajes salen dos veces, revisa que el transporte del servidor no llame a `procesar()`.
+- En las DevTools, en Red, el pedido `eventos` queda «pendiente» para siempre, y en su pestaña «EventStream» se ve cada evento con su id.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A comunicar pestañas con **`BroadcastChannel`** y a elegir **una sola pestaña líder** con un candado de **Web Locks** que no se suelta.
+- A saber **quién está** con latidos, y por qué no alcanza con que avisen al irse.
+- A escribir un servidor con **`node:http`**: rutas, archivos con su tipo y sin salir de la carpeta, y el cuerpo de un pedido leído de a trozos y con tope.
+- A mandar eventos con **Server-Sent Events** desde Node, con `id:`, `retry:` y comentarios, y a ponerse al día con **`Last-Event-ID`**.
+- A guardar el historial en **`node:sqlite`** con consultas preparadas, y que el **event loop** de Node atiende muchas conexiones abiertas sin un hilo para cada una.
+- A **no confiar** en lo que llega: validar, rearmar el dato, limitar cuántos mensajes manda cada uno (429) y poner una **CSP**.
+- A decir «hace 5 min», «ayer» y «Rosa y Lucho» con **`Intl.RelativeTimeFormat`** e **`Intl.ListFormat`**.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Mandar fotos:** un `<input type="file">`, la foto reducida con un canvas y subida con `fetch`. El servidor la guarda en una carpeta y el mensaje lleva su nombre.
+- **WebSocket:** cambia Server-Sent Events por un WebSocket (en Deno o Bun viene incluido; en Node hace falta la librería `ws`) y compara qué se simplifica y qué no.
+- **Notificaciones:** si la pestaña está oculta (`document.hidden`) y alguien te nombra («@Ana»), muestra una notificación del sistema.

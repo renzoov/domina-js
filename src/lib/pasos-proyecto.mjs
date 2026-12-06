@@ -70,8 +70,10 @@ export function analizar(fuente) {
     }
   }
   if (actual) throw new Error(`Falta «// FIN PASO ${actual.n}»`);
+  // Los pasos van en orden. Si el proyecto reparte sus pasos en dos archivos (app.js y servidor.js),
+  // cada uno tiene sus números, que pueden saltar; pasosDelProyecto revisa que entre todos estén del 1 al último.
   bloques.forEach((b, i) => {
-    if (b.n !== i + 1) throw new Error(`Los pasos deben ir en orden: se esperaba el PASO ${i + 1} y vino el ${b.n}`);
+    if (i > 0 && b.n <= bloques[i - 1].n) throw new Error(`Los pasos deben ir en orden: después del PASO ${bloques[i - 1].n} vino el ${b.n}`);
     // Las líneas vacías del principio y del final del bloque no son parte del código
     while (b.lineas.length && !b.lineas[0].texto.trim()) b.lineas.shift();
     while (b.lineas.length && !b.lineas.at(-1).texto.trim()) b.lineas.pop();
@@ -251,8 +253,34 @@ export function paso(an, n) {
  * Casi siempre es app.js; una librería con módulos puede tener otro nombre (zona-toasts.js).
  */
 export async function archivoDePasos(dirFinal) {
+  return (await archivosDePasos(dirFinal))[0] ?? 'app.js';
+}
+
+/**
+ * Todos los archivos con pasos de final/, empezando por el que tiene el PASO 1. Casi siempre es uno
+ * solo; un proyecto con servidor reparte sus pasos entre app.js (el navegador) y servidor.js (Node).
+ */
+export async function archivosDePasos(dirFinal) {
   const { readdirSync, readFileSync } = await import('node:fs');
   const { join } = await import('node:path');
   const candidatos = readdirSync(dirFinal).filter((n) => n.endsWith('.js')).sort((a, b) => (a === 'app.js' ? -1 : b === 'app.js' ? 1 : a.localeCompare(b)));
-  return candidatos.find((n) => /^\/\/ PASO 1:/m.test(readFileSync(join(dirFinal, n), 'utf8'))) ?? 'app.js';
+  const con = candidatos.filter((n) => /^\/\/ PASO \d+:/m.test(readFileSync(join(dirFinal, n), 'utf8')));
+  const primero = con.find((n) => /^\/\/ PASO 1:/m.test(readFileSync(join(dirFinal, n), 'utf8')));
+  return primero ? [primero, ...con.filter((n) => n !== primero)] : con;
+}
+
+/**
+ * Los pasos de todo el proyecto: cada archivo con su análisis, y los bloques de todos, en orden.
+ * Revisa que entre todos los archivos estén los pasos del 1 al último, sin repetir ninguno.
+ */
+export async function pasosDelProyecto(dirFinal) {
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const archivos = (await archivosDePasos(dirFinal)).map((archivo) => ({ archivo, an: analizar(readFileSync(join(dirFinal, archivo), 'utf8')) }));
+  const bloques = archivos.flatMap(({ archivo, an }) => an.bloques.map((b) => ({ ...b, archivo }))).sort((a, b) => a.n - b.n);
+  bloques.forEach((b, i) => {
+    if (b.n !== i + 1) throw new Error(`Faltan pasos o hay uno repetido: se esperaba el PASO ${i + 1} y vino el ${b.n} (${b.archivo})`);
+  });
+  const de = (n) => archivos.find(({ an }) => an.bloques.some((b) => b.n === n));
+  return { archivos, bloques, de };
 }

@@ -123,7 +123,7 @@ export const proyectos: Proyecto[] = [
   { numero: 25, slug: 'terminal', titulo: 'Terminal en el navegador', nivel: 'avanzado', tamano: 'chico', publicado: true,
     resumen: 'ls, cd, tuberías e historial, con los archivos guardados en el navegador.',
     temas: ['OPFS', 'Generadores', 'Bit a bit'] },
-  { numero: 26, slug: 'chat', titulo: 'Chat en tiempo real', nivel: 'avanzado', tamano: 'chico', servidor: true,
+  { numero: 26, slug: 'chat', titulo: 'Chat en tiempo real', nivel: 'avanzado', tamano: 'chico', servidor: true, publicado: true,
     resumen: 'Primero entre pestañas y sin servidor; después, con un servidor Node sin librerías.',
     temas: ['Server-Sent Events', 'node:sqlite', 'BroadcastChannel'] },
   { numero: 27, slug: 'transferencia-p2p', titulo: 'Transferencia de archivos', nivel: 'avanzado', tamano: 'tercio',

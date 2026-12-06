@@ -92,6 +92,7 @@ src/components/
 - **La colección `proyectos`** tiene este frontmatter: `numero`, `titulo`, `slug`, `resumen` (máx. 110 caracteres), `nivel`, `minutos`, `temas` (claves `seccion/tema` que se validan contra el temario, como el glosario), `tamano` (en el bento: `chico`, `mediano` o `grande`), `servidor` (si necesita un servidor local) y `publicado`.
 - **Los zips se generan al construir**, no se guardan en git. Un script, `herramientas/empaquetar-proyectos.mjs`, o un hook `astro:build:done`, comprime `inicial/` y `final/` con una biblioteca pequeña, por ejemplo `fflate`, y los deja en `dist/proyectos/<slug>/`. Así el zip siempre coincide con el código del repositorio.
 - **La guía en MDX** usa `<PasoProyecto>` para cada paso. El código de las soluciones se lee de `final/` por número de paso, con marcas `// PASO n` y `// FIN PASO n`, para no copiarlo a mano y que nunca se desincronice.
+- **Un proyecto con servidor reparte sus pasos en dos archivos** (desde el 26): `app.js` para el navegador y `servidor.js` para Node. La numeración es una sola para todo el proyecto (en el 26, `app.js` tiene los pasos 1 a 7 y el 12, y `servidor.js` del 8 al 11), y `pasosDelProyecto()` revisa que entre los dos estén todos. En `pruebas.mjs`, una prueba con `donde: 'node'` corre en Node contra `node servidor.js` (con la variable `PUERTO`), y una con `donde: 'servidor'` corre en la página servida por ese servidor.
 
 ## 5. Verificación (como `verificar-ejercicios.mjs`)
 
