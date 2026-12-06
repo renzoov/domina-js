@@ -132,7 +132,7 @@ export const proyectos: Proyecto[] = [
   { numero: 28, slug: 'acortador', titulo: 'Acortador de enlaces', nivel: 'avanzado', tamano: 'tercio', servidor: true, publicado: true,
     resumen: 'Un servidor Node que acorta enlaces, redirige y cuenta los clics.',
     temas: ['node:http', 'node:sqlite', 'Cookies'] },
-  { numero: 29, slug: 'blog-por-terminal', titulo: 'Blog estático por terminal', nivel: 'avanzado', tamano: 'tercio', servidor: true,
+  { numero: 29, slug: 'blog-por-terminal', titulo: 'Blog estático por terminal', nivel: 'avanzado', tamano: 'tercio', servidor: true, publicado: true,
     resumen: 'Un comando que convierte una carpeta de Markdown en un sitio web.',
     temas: ['CLI', 'Streams', 'worker_threads'] },
 

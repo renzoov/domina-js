@@ -1,0 +1,506 @@
+---
+slug: blog-por-terminal
+carpeta: 29-blog-por-terminal
+horas: 7
+sinDemo: true
+intro: 'Tinta es un <b>comando para la terminal</b> que convierte una carpeta de posts en Markdown en un sitio web: <code>tinta build posts --salida sitio</code>. Lo usa Ana para su blog de viajes y cocina, <b>Mochila</b>. Lee cada post con un <b>stream</b>, lo convierte a HTML con un convertidor hecho a mano y reparte el trabajo entre varios <b>hilos</b> (<code>worker_threads</code>). Además del sitio y su feed, deja el <b>plano</b>: de qué archivo salió cada página y cuánto tardó. Al final, la caché no vuelve a convertir lo que no cambió, y <code>tinta servir --vigilar</code> recarga la página cada vez que guardas. <b>Las plantillas, los estilos y los posts ya están hechos</b>: tú escribes el JavaScript en 12 pasos.'
+lecciones: [servidor/linea-de-comandos, servidor/archivos-y-streams, servidor/procesos-e-hilos, biblioteca-estandar/expresiones-regulares, navegador/seguridad, servidor/servidor-http, navegador/tiempo-real, servidor/node-hoy, biblioteca-estandar/intl]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Un generador de sitios estáticos
+
+Un blog no necesita un servidor que arme cada página cuando alguien la pide. Se pueden armar **todas antes**, una vez, y subir los archivos a cualquier hosting que sirva HTML: Cloudflare Pages, GitHub Pages o Netlify. Es lo que hacen Astro, Eleventy o Hugo, y es lo que hace Tinta, en pequeño:
+
+```
+posts/                          sitio/
+  cusco-en-4-dias.md     →        cusco-en-4-dias.html
+  causa-limena.md        →        causa-limena.html
+  …                               index.html  ·  feed.xml  ·  plano.html
+fotos/                            fotos/  ·  estilos.css  ·  fuentes/
+```
+
+Cada post es un archivo de texto con un **encabezado** entre dos líneas `---` (los datos del post) y el **cuerpo** en Markdown:
+
+```md
+---
+titulo: Cusco en 4 días
+fecha: 2026-11-20
+foto: cusco.jpg
+alt: La Plaza de Armas de Cusco con la Catedral
+resumen: Cuatro días para Cusco, con un día para acostumbrarse a la altura.
+etiquetas: viajes, cusco
+---
+Cusco está a más de **3.300 metros**. El primer día no corras…
+```
+
+### Un comando de verdad
+
+Un programa de terminal se porta bien cuando hace lo que hacen todos ([La línea de comandos](/servidor/linea-de-comandos)):
+
+- **Lee sus opciones** con `util.parseArgs`: `--salida sitio`, `-s sitio`, `--limpio`.
+- **Separa la salida:** lo que produce va a `stdout`, y los errores a `stderr`. Así `tinta lista > posts.txt` guarda la lista sin los errores.
+- **Sale con un código:** `0` si salió bien, `1` si algo falló adentro, `2` si lo usaste mal. Un script (o `npm`) mira ese número para saber si seguir.
+- **Pinta solo si se puede:** `util.styleText('green', texto, { stream: process.stdout })` agrega los colores solo si la salida es una terminal, y no si la mandas a un archivo o si está puesta la variable `NO_COLOR`.
+
+### Varios hilos: `worker_threads`
+
+JavaScript corre en **un solo hilo**: mientras convierte un post, no hace nada más. Un **Worker** es otro hilo, con su propia memoria y su propio event loop, que corre un archivo aparte ([Procesos e hilos](/servidor/procesos-e-hilos)). Se hablan con mensajes, que viajan **copiados**:
+
+```js
+import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+
+if (isMainThread) {
+  const hilo = new Worker(new URL(import.meta.url));   // este mismo archivo, en otro hilo
+  hilo.on('message', (respuesta) => console.log(respuesta));    // 'HOLA'
+  hilo.postMessage('hola');
+} else {
+  parentPort.on('message', (texto) => parentPort.postMessage(texto.toUpperCase()));
+}
+```
+
+Con siete posts cortos, empezar los hilos tarda más que convertir. Los hilos ayudan cuando el trabajo es **mucho y de cálculo**: cientos de posts, o fotos para achicar. Tinta los usa para mostrar cómo se reparte el trabajo, y el plano deja ver cuánto tardó cada uno.
+
+## Antes de empezar
+
+1. **Necesitas Node 22.13 o más nuevo** (`node --version`). No hay nada que instalar: Tinta no usa librerías.
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **Abre una terminal en esa carpeta.** Todos los «Cómo comprobarlo» son comandos: `node tinta.js …`.
+
+En la carpeta hay:
+
+- **`tinta.js`**, el comando: los pasos 1, 2 y del 5 al 12. Arriba ya están los `import`, `RAIZ` (la carpeta de Tinta, con sus plantillas), `VERSION` (la del `package.json`) y `esPrincipal`.
+- **`markdown.js`**, el convertidor de Markdown a HTML: los pasos 3 y 4. No toca archivos: recibe texto y devuelve texto.
+- **`posts/`** y **`fotos/`**: los siete posts de Ana y sus fotos.
+- **`plantillas/`**: el HTML de cada página, con huecos como `{{titulo}}`.
+- **`estaticos/`**: lo que se copia tal cual al sitio: los estilos, las fuentes y `plano.js`, que dibuja las flechas del plano.
+- **`package.json`**, con `"type": "module"` y `"bin": { "tinta": "./tinta.js" }`: el nombre del comando y su archivo.
+
+<Nota tipo="consejo">
+**Para tenerlo como comando**, corre `npm link` en la carpeta: desde ahí, `tinta build` funciona en cualquier carpeta. Para eso `tinta.js` empieza con la línea `#!/usr/bin/env node`, que le dice al sistema con qué programa abrirlo. Con `npm unlink -g tinta` se va.
+</Nota>
+
+## El paso a paso
+
+### Parte A: el comando y los posts
+
+<Paso n={1} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+El comando y sus opciones.
+
+**`leerArgumentos(args)`** usa **`parseArgs`** con `allowPositionals: true`: lo que no es una opción es el comando (`build`, `lista`, `servir`) y la carpeta de los posts (por defecto, `posts`). Cada opción tiene su tipo (`string` o `boolean`), su letra corta y su valor por defecto: `--salida`, `--fotos`, `--hilos`, `--url`, `--limpio`, `--puerto`, `--vigilar`, `--ayuda` y `--version`.
+
+`parseArgs` lanza un error, en inglés, si llega una opción que no conoce. Se atrapa y se cambia por un **`ErrorDeUso`** en castellano: «No conozco la opción --rapido». Lo mismo para lo que llega mal: `--hilos` es un entero de 1 a 16, `--puerto` va de 1 a 65535 y `--url` tiene que ser una dirección completa (se le agrega la `/` del final si falta).
+
+**`main(args)`** elige qué hacer: la ayuda (también sin comando), la versión, o el comando. Las líneas marcadas `// PASO 2`, `// PASO 6` y `// PASO 11` las escribes en esos pasos: hasta entonces, `tinta lista` es un comando que no existe.
+
+**`pintar(estilo, texto, salida)`** usa `styleText`, y **`fallar(mensaje, codigo)`** escribe el error en rojo en `stderr` y deja el código de salida en `process.exitCode`. En el arranque, si lo corriste tú (`esPrincipal`), corre `main()` y atrapa los errores: un `ErrorDeUso` sale con `2`, y cualquier otro se muestra entero y sale con `1`.
+
+<Comprueba>
+
+```
+node tinta.js --ayuda
+node tinta.js -v
+node tinta.js volar
+node tinta.js build --hilos cero
+```
+
+La ayuda, `1.0.0` y dos errores en rojo. Después de un error, `echo $?` (o `echo $LASTEXITCODE` en PowerShell) dice `2`. Con `node tinta.js volar 2> errores.txt`, el mensaje va al archivo y no a la pantalla, y en el archivo no hay colores.
+
+</Comprueba>
+
+<Pistas>
+
+- `parseArgs` deja el código del error en `error.code`: `ERR_PARSE_ARGS_UNKNOWN_OPTION` cuando la opción no existe.
+- `process.exitCode = 2` en vez de `process.exit(2)`: así Node termina de escribir lo que tenía pendiente antes de salir.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+Leer los encabezados con un stream.
+
+**`leerEncabezado(ruta)`** abre el archivo con **`createReadStream`** y lo recorre línea por línea con **`readline`** y `for await` ([Archivos y streams](/servidor/archivos-y-streams)). La primera línea tiene que ser `---`. Las que siguen son `clave: valor`, y se guardan en `datos`, con su número de línea en `donde`. En la segunda `---` devuelve todo, con `lineas`: dónde empieza el cuerpo. En el `finally` cierra `readline` y **destruye el stream**: el resto del archivo no hace falta leerlo ahora.
+
+Los errores son **`ErrorDePost`**: llevan el archivo y la línea, como un compilador, `posts/roto.md:3: no entiendo «fecha 2026-12-01»…`. Muchos editores te llevan a esa línea si haces clic.
+
+**`leerPosts(carpeta)`** lee los `.md` de la carpeta, todos a la vez (`Promise.all`), y revisa:
+
+- que el nombre del archivo sirva de dirección: minúsculas, cifras y guiones;
+- que estén `titulo`, `fecha`, `foto` y `resumen`, y que la fecha sea como `2026-11-28`.
+
+Cada post queda como un objeto con su `slug` (el nombre sin `.md`), sus `etiquetas` en una lista y `cuerpoDesde`. Los ordena del más nuevo al más viejo: las fechas `2026-11-28` se pueden comparar como texto, con `localeCompare`.
+
+**`listar()`** muestra cada post en una línea, con los títulos alineados (`padEnd`). En `main`, agrega `lista`, y en el arranque, el `ErrorDePost`, que sale con `1`.
+
+<Comprueba>
+
+```
+node tinta.js lista
+```
+
+Los siete posts, de `2026-11-28  Machu Picchu al amanecer` a `2026-09-21  Lomo saltado en casa`, y `7 posts en posts/`. Ahora rompe uno: en `posts/causa-limena.md`, borra los dos puntos de `fecha:` y vuelve a correrlo. Dice `posts/causa-limena.md:3: no entiendo «fecha 2026-10-18»…` y sale con `1`. Arréglalo.
+
+</Comprueba>
+
+<Pistas>
+
+- `createInterface({ input: archivo, crlfDelay: Infinity })`: con `crlfDelay`, un archivo escrito en Windows (`\r\n`) también se parte bien.
+- Salir del `for await` con `return` no cierra el archivo: por eso el `finally` llama a `archivo.destroy()`.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: de Markdown a HTML
+
+<Paso n={3} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+Dentro del texto: negrita, cursiva, código y enlaces.
+
+**`escapar(texto)`** cambia `&`, `<`, `>`, `"` y `'` por sus entidades. Es la base de todo: un post que dice `<script>` tiene que mostrarlo, no ejecutarlo ([Seguridad en el navegador](/navegador/seguridad)).
+
+**`enLinea(texto)`** convierte lo que va dentro de un párrafo, con expresiones regulares ([Expresiones regulares](/biblioteca-estandar/expresiones-regulares)). El orden importa:
+
+1. **Se apartan** los trozos que no hay que tocar: lo que va entre comillas invertidas (`` `código` ``), las fotos (`![alt](src)`) y los enlaces (`[texto](href)`) se arman ya, y en su lugar queda una marca (`\u0000` y un número). Así, en `` `**a**` `` los asteriscos se quedan como están.
+2. **Se escapa** todo lo demás.
+3. `**negrita**` pasa a `<strong>`, y `*cursiva*` o `_cursiva_` a `<em>`. El `_` solo cuenta si no está pegado a una letra: `variable_con_guiones` no cambia.
+4. **Se devuelven** los trozos apartados a su lugar.
+
+**`enlaceSeguro(url)`** decide si un enlace puede ir en un `href`: `http:`, `https:`, `mailto:` o una ruta del mismo sitio (`cusco-en-4-dias.html`). Un `javascript:alert(1)` queda como texto, sin enlace.
+
+<Comprueba>
+
+```
+node --input-type=module -e "import { enLinea } from './markdown.js'; console.log(enLinea('Hola **Ana**, \`<b>\` y [clic](javascript:alert(1))'))"
+```
+
+Se ve `Hola <strong>Ana</strong>, <code>&lt;b&gt;</code> y clic`, con `clic` sin enlace.
+
+</Comprueba>
+
+<Pistas>
+
+- `.+?` (con `?`) es «lo menos posible»: sin él, `**a** y **b**` sería una sola negrita, de la primera `**` a la última.
+- Dentro del texto de un enlace también puede haber negrita: convierte la etiqueta con `enLinea()` antes de armarlo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+Los bloques.
+
+**`convertir(markdown)`** recorre el texto **línea por línea**, con un índice `i`. Cada línea dice qué empieza:
+
+- ```` ``` ```` abre un **bloque de código**: todo hasta la cerca que lo cierra va tal cual, solo escapado, en `<pre><code>`, con la clase `lenguaje-js` si dice el lenguaje.
+- `#` a `######` son **títulos**, de `<h1>` a `<h6>`.
+- `---` sola es un **separador**, `<hr>`.
+- `- ` o `* ` empiezan una **lista** (`<ul>`), y `1. ` una numerada (`<ol>`): sigue mientras las líneas empiecen igual.
+- `> ` es una **cita**: sus líneas se juntan en un párrafo dentro de `<blockquote>`.
+- Lo demás es un **párrafo**: las líneas seguidas, hasta una vacía o hasta que empiece otro bloque (**`empiezaBloque()`**), se juntan con un espacio.
+
+Un párrafo que es **solo una foto** (`![alt](src "pie")`) se vuelve una `<figure>`, con el pie en `<figcaption>`. El texto de adentro de cada bloque lo convierte `enLinea()`, del paso 3.
+
+<Comprueba>
+
+```
+node --input-type=module -e "import { convertir } from './markdown.js'; import { readFileSync } from 'node:fs'; console.log(convertir(readFileSync('posts/cusco-en-4-dias.md', 'utf8').split('---').slice(2).join('---')))"
+```
+
+Se ve el post en HTML: `<p>Cusco está a más de <strong>3.300 metros</strong>…`, los `<h2>` de cada día, la lista `<ol>` del Valle Sagrado, el enlace a Machu Picchu y la cita del final.
+
+</Comprueba>
+
+<Pistas>
+
+- Cambia los `\r\n` por `\n` antes de partir el texto: un archivo de Windows dejaría un `\r` al final de cada línea.
+- En cada bloque, avanza `i` hasta la línea que lo termina y sigue con `continue`: así el `while` no vuelve a leer las mismas líneas.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: armar el sitio
+
+<Paso n={5} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+Las plantillas.
+
+**`plantilla(nombre)`** lee `plantillas/<nombre>.html` **una sola vez**: guarda la promesa en un `Map`, así lo que la pida otra vez no vuelve al disco.
+
+**`rellenar(texto, datos)`** cambia cada hueco por su dato, con un `replace` y una función:
+
+- `{{titulo}}`, con dos llaves, va **escapado**: es texto.
+- `{{{cuerpo}}}`, con tres, va **tal cual**: es HTML que ya viene armado y escapado (el del Markdown).
+- Un hueco sin dato **es un error**: mejor enterarse ahora que publicar una página que dice «undefined». Usa `Object.hasOwn`, porque un dato puede ser `0` o `''`.
+
+**`camposDe(post, posts)`** junta lo que todas las plantillas saben de un post: el título, la foto, la fecha larga y el número de lámina (la 01 es el post más viejo). La fecha se muestra con **`Intl.DateTimeFormat('es', { dateStyle: 'long', timeZone: 'UTC' })`**: «20 de noviembre de 2026». Con `timeZone: 'UTC'`, el día no cambia según la hora de tu computadora.
+
+**`paginaDePost(post, { html, palabras }, posts)`** rellena `post.html`: los minutos de lectura (200 palabras por minuto), el cuerpo, las etiquetas y los **vecinos**, la lámina anterior y la siguiente. **`portada(posts)`** rellena una `tarjeta.html` por post y las pone en `portada.html`.
+
+<Comprueba>
+
+```
+node --input-type=module -e "import { rellenar } from './tinta.js'; console.log(rellenar('<b>{{a}}</b>{{{b}}}', { a: '<i>', b: '<i>' }))"
+```
+
+Da `<b>&lt;i&gt;</b><i>`. Con `rellenar('{{nada}}', {})`, un error que dice qué hueco falta.
+
+</Comprueba>
+
+<Pistas>
+
+- Una expresión con dos opciones, `/\{\{\{\s*(\w+)\s*\}\}\}|\{\{\s*(\w+)\s*\}\}/g`, le pasa a la función dos grupos: el que no coincidió llega `undefined`.
+- La de tres llaves va primero: si no, `{{{cuerpo}}}` coincidiría como `{{cuerpo}}` con una llave de más a cada lado.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+Convertir en varios hilos.
+
+**En el hilo** (`if (!isMainThread)`): `tinta.js` se carga también en cada Worker, y ahí solo espera trabajo. Con cada mensaje `{ ruta, desde }` lee el post, se salta el encabezado, lo convierte con `markdown.convertir()` y devuelve `{ html, palabras }`.
+
+**`convertirEnHilos(posts, cuantos, alTerminar)`** devuelve una promesa con un `Map` (slug → hecho). Arma `cuantos` hilos, nunca más que posts, con `new Worker(new URL(import.meta.url))`, y a cada uno le da un post de la **fila**. El que termina recibe el siguiente: así un post largo no deja a los demás esperando. Cada hecho lleva el número del hilo y los **milisegundos** desde que salió hasta que volvió (`performance.now()`), y se avisa con `alTerminar` apenas está. Con el último, termina los hilos (`terminate()`). Si un hilo falla (`error`), termina todo con ese error.
+
+**`anotar(registro, ...trozos)`** escribe una línea en la terminal hecha de trozos: textos, o pares `[estilo, texto]` que se pintan con `pintar()`. Además la guarda en el `registro`, para el plano del paso 9.
+
+**`construir(opciones)`** lee los posts, los convierte en los hilos y anota cada uno: `✓ hilo 2  cusco-en-4-dias.md  41 ms`. Las líneas marcadas con `// PASO 7` en adelante las escribes en esos pasos. En `main`, agrega `build`.
+
+<Comprueba>
+
+```
+node tinta.js build
+node tinta.js build --hilos 1
+```
+
+Siete líneas con su hilo y sus milisegundos, y `listo · 7 posts convertidos en … ms`. Con tres hilos, los primeros tardan más (el hilo tiene que arrancar) y aparecen en otro orden que el de la lista. Con `--hilos 1`, todos son del hilo 1, uno detrás de otro.
+
+</Comprueba>
+
+<Pistas>
+
+- `hilo.once('message', …)` escucha solo el próximo mensaje: cada vez que le das trabajo, escuchas su respuesta.
+- `new URL(import.meta.url)` es la dirección de este mismo archivo: `new Worker` la acepta así.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+Escribir el sitio.
+
+**`escribirSitio(posts, hechos, opciones)`**:
+
+1. **Revisa la salida.** Tinta va a borrar lo que sobra ahí, así que no puede ser la carpeta donde estás, ni la de los posts (ni una que la contenga), ni la de Tinta. Si es, un `ErrorDeUso`.
+2. Crea la carpeta con `mkdir(…, { recursive: true })`, que no falla si ya existe.
+3. Escribe la página de cada post que se convirtió: `cusco-en-4-dias.html`. Antes revisa que su foto esté en `fotos/`; si no, un `ErrorDePost` en la línea de `foto:`.
+4. Escribe la portada, `index.html`, y copia `estaticos/` y las fotos que se usan con **`cp`**.
+5. **Borra lo que sobra:** las páginas `.html` de posts que ya no están y las fotos que nadie usa.
+
+Devuelve **cuánto pesa** el sitio: recorre la carpeta con `readdir(…, { recursive: true, withFileTypes: true })` y suma el `size` de cada archivo. **`peso(bytes)`** lo muestra con `Intl.NumberFormat` y la unidad: «617,6 kB», o «1,2 MB».
+
+<Comprueba>
+
+```
+node tinta.js build
+```
+
+Después de los hilos dice `✓ index.html y 7 de 7 páginas · sitio/ pesa 617,6 kB`. Abre `sitio/index.html`: la portada de Mochila, con la lámina más nueva grande arriba. Entra a un post y pasa a la lámina siguiente. Con `--salida .`, se niega.
+
+</Comprueba>
+
+<Pistas>
+
+- Para comparar carpetas, usa siempre `resolve()`: `sitio`, `./sitio` y `sitio/` son la misma.
+- `entrada.startsWith(salida + sep)`: con el separador, una carpeta llamada `posts-viejos` no cuenta como si estuviera dentro de `posts`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+El feed.
+
+Un lector de feeds (Feedly, NetNewsWire, o el correo de algunos) revisa `feed.xml` cada tanto para saber si hay posts nuevos. Es **RSS 2.0**: un `<channel>` con el nombre del blog y un `<item>` por post.
+
+**`escribirFeed(posts, opciones)`** arma el XML con template literals:
+
+- Cada `<item>` lleva su `<title>`, `<link>`, `<guid>` (un id que no cambia: el enlace), `<pubDate>` y `<description>`.
+- Los enlaces van **completos**, con la dirección donde se va a publicar: `new URL('cusco-en-4-dias.html', opciones.url)`. Eso es `--url`.
+- La fecha va en el formato de los correos: `Sat, 28 Nov 2026 12:00:00 GMT`, que es justo lo que da **`toUTCString()`**. Con las 12:00, el día es el mismo en cualquier zona horaria.
+- Todo el texto va escapado, igual que en HTML: «Cusco & Lima» sería un XML roto.
+
+<Comprueba>
+
+```
+node tinta.js build --url https://mochila.pe
+```
+
+Abre `sitio/feed.xml`: siete `<item>`, con enlaces `https://mochila.pe/…`. Si tienes un lector de feeds, el paso 11 te deja probarlo de verdad.
+
+</Comprueba>
+
+<Pistas>
+
+- `escapar()` de `markdown.js` sirve también para XML: `&#39;` es válido en los dos.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+El plano del sitio.
+
+**`escribirPlano()`** rellena `plano.html`, la página que muestra cómo se armó el sitio:
+
+- A la izquierda, una fila por post (`plano-post.html`). A la derecha, una por página, con su miniatura y sus milisegundos en `data-ms` (`plano-pagina.html`). `plano.js` ya viene hecho: busca cada `data-desde` con su `data-hasta` y dibuja la flecha entre las dos.
+- Dos **elevaciones**, las fotos de los dos posts más nuevos.
+- El **sello**: el proyecto, la escala (posts : páginas), los hilos y la versión de Tinta.
+- **La terminal**, con sus colores: el comando que escribiste (`process.argv`) y cada línea del `registro`. **`lineaDeTerminal(trozos)`** escapa los textos, y cada estilo de `styleText` se vuelve una clase de CSS (`CLASES`): `green` es `ok`, `cyan` es `nu`… Al final, la línea del prompt con el cursor que parpadea.
+
+<Comprueba>
+
+```
+node tinta.js build
+```
+
+Abre `sitio/plano.html`. Con el sitio servido (paso 11) se ve con sus fuentes; desde el archivo también se ve, y las flechas unen cada post con su página, con los milisegundos que tardó. Achica la ventana: las flechas se vuelven a dibujar.
+
+</Comprueba>
+
+<Pistas>
+
+- La terminal del plano guarda los trozos, no el texto pintado: los colores de la terminal son códigos (`\x1b[32m`) que una página no entiende.
+
+</Pistas>
+
+</Paso>
+
+### Parte D: más rápido y en vivo
+
+<Paso n={10} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+No convertir lo que no cambió.
+
+Para cada post se calcula una **huella** con SHA-256 (`createHash` de `node:crypto`): si algo cambia, aunque sea una letra, la huella es otra. La huella junta **todo lo que cambia su página**:
+
+- su texto;
+- su lugar entre los demás: el número de lámina y los títulos de sus vecinos (un post nuevo cambia los números de todos);
+- **`huellaDeTinta()`**: las plantillas y `markdown.js`. Si cambias la plantilla, cambian todas las páginas.
+
+**`sinLosQueNoCambiaron(posts, opciones, registro)`** lee las huellas de la última vez, de `.tinta.json` en la carpeta de salida (si no está, o con `--limpio`, se convierte todo). Un post con la misma huella, y cuya página está, no se convierte: se anota `· sin cambios`. Devuelve los que sí. **`guardarHuellas()`** escribe las nuevas al final de `construir()`. En `construir`, es la línea marcada `// PASO 10`.
+
+<Comprueba>
+
+```
+node tinta.js build
+node tinta.js build
+```
+
+La segunda vez, siete `· sin cambios` y `listo · 0 posts convertidos`. Cambia una palabra de `posts/causa-limena.md` y vuelve a correrlo: se convierte solo ese. En el plano, las flechas de los que no cambiaron son grises. Con `--limpio`, los siete.
+
+</Comprueba>
+
+<Pistas>
+
+- `.update()` se puede llamar varias veces: la huella es la de todo junto, en orden.
+- Un `.json` roto (o que no está) es lo mismo que no tener caché: atrápalo con un `try` y sigue.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={11} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+Servir el sitio.
+
+**`servir(opciones)`** arma el sitio y lo sirve con **`createServer`** ([Un servidor HTTP desde cero](/servidor/servidor-http)). Es solo para mirarlo mientras escribes:
+
+- `/` es `index.html`, y una dirección **sin extensión** busca su `.html`: `/cusco-en-4-dias` contesta con `cusco-en-4-dias.html`, como en muchos hostings.
+- Nunca sale de la carpeta de salida (`resolve` y `startsWith(carpeta + sep)`), y no entrega los archivos que empiezan con punto, como la caché.
+- Cada archivo va con su `Content-Type` (`TIPOS`) y `Cache-Control: no-cache`, para ver siempre lo último.
+- Lo que no existe es un `404` con un enlace a la portada.
+
+Si el puerto está ocupado (`EADDRINUSE`), lo dice y sugiere otro. En `main`, agrega `servir`.
+
+<Comprueba>
+
+```
+node tinta.js servir
+```
+
+Dice «Mochila en http://localhost:4000». Ábrelo: el blog, ahora con sus fuentes. Prueba http://localhost:4000/plano y http://localhost:4000/.tinta.json (no existe). Ctrl+C lo cierra.
+
+</Comprueba>
+
+<Pistas>
+
+- `decodeURIComponent` lanza un error con una dirección mal escrita (`/%E0`): atrápalo y contesta `400`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={12} proyecto="29-blog-por-terminal" slug="blog-por-terminal">
+
+Vigilar y recargar.
+
+**`vigilar(opciones)`** usa **`fs.watch`** en la carpeta de los posts y en la de las fotos. Un editor, al guardar, escribe en varios pasos y `watch` avisa varias veces: por eso cada aviso **reinicia un reloj** de 120 ms (`clearTimeout` y `setTimeout`), y se arma recién cuando hay calma. Las vueltas van **en fila** (`cola = cola.then(armar)`): si guardas mientras arma, arma otra vez después, nunca dos a la vez. Si un post tiene un error, lo muestra en rojo y el servidor sigue: lo arreglas, guardas, y se arma.
+
+**La recarga**, con Server-Sent Events, como en [Tiempo real](/navegador/tiempo-real):
+
+- **`escucharCambios()`** atiende `/__tinta`: deja la respuesta abierta (`text/event-stream`) y la guarda en `oyentes`.
+- **`conRecarga(html)`** agrega, antes de `</body>`, un `<script>` con `new EventSource("/__tinta")` que recarga la página con cada mensaje. Solo en las páginas que sirve `servir --vigilar`: el sitio que publicas no lo lleva.
+- Cuando termina de armar, manda `data: recarga` a cada oyente.
+
+<Comprueba>
+
+```
+npm run servir
+```
+
+Es `node tinta.js servir posts --salida sitio --vigilar`. Abre http://localhost:4000/causa-limena al lado de tu editor y cambia el título en `posts/causa-limena.md`. Al guardar, la terminal muestra que se convirtió solo ese post (la caché del paso 10), y la página se recarga sola con el título nuevo.
+
+</Comprueba>
+
+<Pistas>
+
+- `watch(carpeta, alCambiar)` no avisa por los archivos de una carpeta que todavía no existe: revisa con `existsSync` antes.
+- Una página que se recarga se vuelve a conectar sola: `EventSource` no necesita nada más.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A escribir un **comando** de terminal: `parseArgs`, `stdout` y `stderr`, códigos de salida, colores con `styleText` que respetan `NO_COLOR`, y `"bin"` con `npm link`.
+- A leer un archivo de a poco con **streams** y `readline`, y a cerrarlo apenas tienes lo que buscas.
+- A convertir **Markdown** a HTML con expresiones regulares: primero apartar, después escapar, y solo enlaces seguros.
+- A armar páginas con **plantillas** que escapan por defecto.
+- A repartir trabajo entre **`worker_threads`** con una fila, mensajes y `performance.now()`.
+- A escribir un sitio estático entero con `fs/promises`, su **RSS**, y una **caché** con huellas SHA-256.
+- A servirlo con `node:http` y recargarlo al guardar con **`fs.watch`** y Server-Sent Events.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Fotos más livianas:** que los hilos también achiquen las fotos. Sin librerías es difícil (habría que decodificar JPEG), pero con `sharp` es una línea por foto: ahí sí los hilos se notan.
+- **Páginas por etiqueta:** `etiquetas/cocina.html` con los posts de cada etiqueta, y las etiquetas de cada post como enlaces.
+- **Publicarlo:** sube la carpeta `sitio/` a Cloudflare Pages o GitHub Pages, con `--url` en la dirección de verdad, y suscríbete a tu propio feed.
