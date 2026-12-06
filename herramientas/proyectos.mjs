@@ -24,7 +24,7 @@ const slugDe = (carpeta) => carpeta.replace(/^\d+-/, '');
 function carpetas(pedida) {
   if (pedida) return [pedida];
   return readdirSync(PROYECTOS)
-    .filter((c) => existsSync(join(PROYECTOS, c, 'final', 'index.html')) && existsSync(join(PROYECTOS, c, 'pruebas.mjs')))
+    .filter((c) => (existsSync(join(PROYECTOS, c, 'final', 'index.html')) || existsSync(join(PROYECTOS, c, 'final', 'publico', 'index.html'))) && existsSync(join(PROYECTOS, c, 'pruebas.mjs')))
     .sort();
 }
 
@@ -63,6 +63,10 @@ const ABRIR_WEBRTC = `Este proyecto conecta dos pestañas con WebRTC y lee los a
 un servidor local: en VS Code, instala la extensión Live Server, haz clic derecho en \`index.html\` y elige
 «Open with Live Server». Después abre la misma dirección en otra pestaña o ventana.`;
 
+const ABRIR_SERVIDOR = `Este proyecto es un servidor hecho con Node, sin librerías: necesitas Node 22.13 o más nuevo. Desde
+esta carpeta, en una terminal, corre \`npm run dev\` (es \`node --watch --env-file=.env servidor.js\`) y abre
+http://localhost:3000. La clave para entrar al panel está en el archivo \`.env\`.`;
+
 const ABRIR_NODE = `Tiene dos partes. La primera funciona solo en el navegador, entre pestañas: ábrela con un servidor
 local, como la extensión Live Server de VS Code (clic derecho en \`index.html\`, «Open with Live Server»).
 Con doble clic anda en Chrome y Firefox, pero no en Safari, que no deja que dos pestañas de archivos
@@ -70,17 +74,17 @@ de tu computadora se hablen. La segunda parte agrega un servidor hecho con Node:
 en la terminal, \`node servidor.js\`, y abre la dirección que te muestra. Necesitas Node 22.13 o más nuevo.`;
 
 const LEEME_INICIAL = (titulo, slug, carpeta, lista, modulos) => {
-  const nombres = lista.map((a) => `\`${a}\``).join(' y ');
+  const nombres = new Intl.ListFormat('es').format(lista.map((a) => `\`${a}\``));
   return `# ${titulo}: el punto de partida
 
 El HTML y el CSS ya están hechos. Tú escribes el JavaScript en ${nombres}, paso a paso,
 siguiendo la guía: https://domina-js.pages.dev/proyectos/${slug}
 
-Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/final/
+${modulos === 'servidor' ? 'Así queda cuando lo terminas: la carpeta `final/` del proyecto terminado. No tiene demo en línea, porque\nes un servidor: corre en tu computadora.' : `Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/final/`}
 
 Cada paso tiene su lugar en ${lista.length > 1 ? 'su archivo' : nombres}, entre \`// PASO n\` y \`// FIN PASO n\`.
 
-${modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'servidor' ? ABRIR_SERVIDOR : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 };
 
@@ -109,7 +113,7 @@ const usaOpfs = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /navigator
 /** ¿El app.js conecta pestañas con WebRTC? Con file:// no lee los ejemplos con fetch, y Safari no comparte BroadcastChannel */
 const usaWebrtc = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /new RTCPeerConnection\(/.test(readFileSync(join(dirFinal, 'app.js'), 'utf8'));
 /** ¿Hay que servirla por http? Con un servidor propio (servidor.js, que corre con Node), con módulos, con un Service Worker (sw.js), con un Web Worker, con OPFS o con WebRTC: ninguno anda bien con file:// */
-const necesitaServidor = (dirFinal) => (existsSync(join(dirFinal, 'servidor.js')) ? 'node' : usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : usaOpfs(dirFinal) ? 'opfs' : usaWebrtc(dirFinal) ? 'webrtc' : null);
+const necesitaServidor = (dirFinal) => (existsSync(join(dirFinal, 'servidor.js')) ? (existsSync(join(dirFinal, 'publico')) ? 'servidor' : 'node') : usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : usaOpfs(dirFinal) ? 'opfs' : usaWebrtc(dirFinal) ? 'webrtc' : null);
 
 async function inicial(carpeta) {
   const base = join(PROYECTOS, carpeta);
@@ -119,7 +123,7 @@ async function inicial(carpeta) {
   const nombres = dePasos.map((x) => x.archivo);
   rmSync(destino, { recursive: true, force: true });
   // Ni los archivos de pasos (van como esqueleto), ni el LEEME, ni lo que deja el servidor al correr (la base de datos)
-  const fuera = (origen) => nombres.some((a) => origen.endsWith(sep + a)) || origen.endsWith(sep + 'LEEME.md') || /\.db(-wal|-shm)?$/.test(origen);
+  const fuera = (origen) => nombres.some((a) => origen.replaceAll(sep, '/').endsWith('/' + a)) || origen.endsWith(sep + 'LEEME.md') || /\.db(-wal|-shm)?$/.test(origen);
   cpSync(final, destino, { recursive: true, filter: (origen) => !fuera(origen) });
   for (const { archivo, an } of dePasos) writeFileSync(join(destino, archivo), archivoEnPaso(an, 0));
   const an = dePasos[0].an;
@@ -141,7 +145,8 @@ async function cargarPlaywright() {
 // Una prueba puede correr en tres lugares:
 //   - sin «donde», en la página (servida como file:// o por http, según el proyecto);
 //   - con «donde: 'servidor'», en la página servida por el servidor.js del proyecto, corriendo con Node;
-//   - con «donde: 'node'», en Node: su código es una función async que recibe la dirección del servidor.
+//   - con «donde: 'node'», en Node: su código es una función async que recibe la dirección del servidor
+//     y la carpeta del proyecto en ese paso (para correr, por ejemplo, `node --test` ahí).
 async function verificar(carpeta, pw) {
   const base = join(PROYECTOS, carpeta);
   const { archivos: dePasos, bloques } = await pasosDelProyecto(join(base, 'final'));
@@ -177,7 +182,7 @@ async function verificar(carpeta, pw) {
     for (const prueba of pruebas.filter((p) => p.paso <= k + 1)) {
       let ok = false;
       try {
-        if (prueba.donde === 'node') ok = node.listo && (await conLimite(prueba.codigo(node.base), 6000)) === true;
+        if (prueba.donde === 'node') ok = node.listo && (await conLimite(prueba.codigo(node.base, dir), 6000)) === true;
         else if (prueba.donde === 'servidor') {
           if (node.listo && !paginaNode) {
             paginaNode = await contexto.newPage();
@@ -224,7 +229,7 @@ const puertoLibre = () => new Promise((listo) => {
 async function correrNode(dir) {
   const puerto = await puertoLibre();
   const base = `http://127.0.0.1:${puerto}`;
-  const hijo = spawn(process.execPath, ['servidor.js'], { cwd: dir, env: { ...process.env, PUERTO: String(puerto), NODE_NO_WARNINGS: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const hijo = spawn(process.execPath, [...(existsSync(join(dir, '.env')) ? ['--env-file=.env'] : []), 'servidor.js'], { cwd: dir, env: { ...process.env, PUERTO: String(puerto), NODE_NO_WARNINGS: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   let termino = false;
   hijo.stderr.on('data', (d) => (stderr += d));
@@ -315,7 +320,8 @@ function zips() {
     for (const tipo of ['inicial', 'final']) {
       const dir = join(PROYECTOS, carpeta, tipo);
       if (!existsSync(dir)) continue;
-      const entradas = archivos(dir).map((r) => ({ nombre: `${slug}/${r}`, datos: readFileSync(join(dir, r)) }));
+      // Sin la base de datos que deja el servidor al correr (26, 28)
+      const entradas = archivos(dir).filter((r) => !/\.db(-wal|-shm)?$/.test(r)).map((r) => ({ nombre: `${slug}/${r}`, datos: readFileSync(join(dir, r)) }));
       writeFileSync(join(destino, `proyecto-${tipo}.zip`), zip(entradas));
     }
     console.log(`${carpeta}: zips en dist/proyectos/${slug}/`);

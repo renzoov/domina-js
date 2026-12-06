@@ -58,6 +58,8 @@ const proyectos = defineCollection({
     intro: z.string(),
     /** Lecciones que conviene tener frescas, como sección/tema */
     lecciones: z.array(z.string()),
+    /** Sin demo en línea: el proyecto entero es un servidor de Node (corre en tu computadora) */
+    sinDemo: z.boolean().optional(),
   }),
 });
 

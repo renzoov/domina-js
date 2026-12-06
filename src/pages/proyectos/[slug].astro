@@ -61,9 +61,15 @@ const siguiente = proyectos.find((p) => p.numero === datos.numero + 1);
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
             Descargar el proyecto inicial
           </a>
-          <a class="btn" href={demo} target="_blank" rel="noopener">
-            Ver el proyecto terminado<Icono nombre="afuera" /><span class="sr-only"> (se abre en otra pestaña)</span>
-          </a>
+          {guia.data.sinDemo ? (
+            <a class="btn" href={codigo} target="_blank" rel="noopener">
+              Ver el código terminado<Icono nombre="afuera" /><span class="sr-only"> (se abre en otra pestaña)</span>
+            </a>
+          ) : (
+            <a class="btn" href={demo} target="_blank" rel="noopener">
+              Ver el proyecto terminado<Icono nombre="afuera" /><span class="sr-only"> (se abre en otra pestaña)</span>
+            </a>
+          )}
         </div>
         <p class="otros" data-pagefind-ignore>
           ¿Solo quieres el código? <a href={`/proyectos/${datos.slug}/proyecto-final.zip`} download>Descarga el proyecto terminado</a> o <a href={codigo} target="_blank" rel="noopener">míralo en GitHub<span class="sr-only"> (se abre en otra pestaña)</span></a>.

@@ -263,7 +263,11 @@ export async function archivoDePasos(dirFinal) {
 export async function archivosDePasos(dirFinal) {
   const { readdirSync, readFileSync } = await import('node:fs');
   const { join } = await import('node:path');
-  const candidatos = readdirSync(dirFinal).filter((n) => n.endsWith('.js')).sort((a, b) => (a === 'app.js' ? -1 : b === 'app.js' ? 1 : a.localeCompare(b)));
+  // También en subcarpetas (publico/app.js, cuando el servidor solo entrega esa carpeta), con «/» siempre
+  const candidatos = readdirSync(dirFinal, { recursive: true })
+    .map((n) => n.replaceAll('\\', '/'))
+    .filter((n) => n.endsWith('.js') && !n.includes('node_modules/'))
+    .sort((a, b) => (a === 'app.js' ? -1 : b === 'app.js' ? 1 : a.localeCompare(b)));
   const con = candidatos.filter((n) => /^\/\/ PASO \d+:/m.test(readFileSync(join(dirFinal, n), 'utf8')));
   const primero = con.find((n) => /^\/\/ PASO 1:/m.test(readFileSync(join(dirFinal, n), 'utf8')));
   return primero ? [primero, ...con.filter((n) => n !== primero)] : con;

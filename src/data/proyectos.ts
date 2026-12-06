@@ -129,7 +129,7 @@ export const proyectos: Proyecto[] = [
   { numero: 27, slug: 'transferencia-p2p', titulo: 'Transferencia de archivos', nivel: 'avanzado', tamano: 'tercio', publicado: true,
     resumen: 'Del teléfono a la computadora, directo, sin subir el archivo a ningún servidor.',
     temas: ['WebRTC', 'ArrayBuffer', 'SHA-256'] },
-  { numero: 28, slug: 'acortador', titulo: 'Acortador de enlaces', nivel: 'avanzado', tamano: 'tercio', servidor: true,
+  { numero: 28, slug: 'acortador', titulo: 'Acortador de enlaces', nivel: 'avanzado', tamano: 'tercio', servidor: true, publicado: true,
     resumen: 'Un servidor Node que acorta enlaces, redirige y cuenta los clics.',
     temas: ['node:http', 'node:sqlite', 'Cookies'] },
   { numero: 29, slug: 'blog-por-terminal', titulo: 'Blog estático por terminal', nivel: 'avanzado', tamano: 'tercio', servidor: true,

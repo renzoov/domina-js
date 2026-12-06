@@ -1,0 +1,531 @@
+---
+slug: acortador
+carpeta: 28-acortador
+horas: 7
+sinDemo: true
+intro: 'Cortito convierte un enlace larguísimo, con todos sus <code>?utm_source=…</code>, en uno corto como <code>localhost:3000/cusco</code>, y cuenta cuántas veces lo abrieron, cuántas <b>personas</b> y desde dónde. Es un <b>servidor de Node sin librerías</b>: rutas, redirecciones <code>302</code>, una base de datos <code>node:sqlite</code>, cookies <code>HttpOnly</code>, un panel con clave y los pedidos <b>en vivo</b>. El panel se ve como la consola del servidor, y tiene una segunda vista, el <b>ovillo</b>. <b>El HTML, el CSS y los enlaces de ejemplo ya están hechos</b>: tú escribes el JavaScript en 13 pasos, 8 en el servidor, 4 en el panel y uno de pruebas.'
+lecciones: [servidor/servidor-http, servidor/sqlite, servidor/seguridad-node, servidor/node-hoy, navegador/tiempo-real, navegador/seguridad, navegador/canvas-y-svg, navegador/dialogos-y-popovers, herramientas/testing, biblioteca-estandar/intl]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Un enlace corto es una redirección
+
+Cuando alguien abre `localhost:3000/cusco`, el servidor no manda ninguna página: contesta con un código **`302`** y un encabezado **`Location`** con el enlace largo, y el navegador va solo hasta allá.
+
+```
+HTTP/1.1 302 Found
+Location: https://es.wikipedia.org/wiki/Cuzco?utm_source=whatsapp&utm_medium=grupo
+Cache-Control: no-store
+```
+
+¿Por qué `302` y no `301`? Un **`301`** dice «se mudó para siempre», y el navegador lo **recuerda**: la próxima vez va directo al enlace largo, sin preguntarle al servidor, y ese clic no se cuenta. Con `302` («por ahora está allá») y `Cache-Control: no-store`, cada clic pasa por Cortito.
+
+### Cookies que ningún script puede leer
+
+Para contar **personas** y no solo clics, el servidor le da a cada visitante una cookie con un id al azar. La próxima vez que vuelve, el navegador la trae, y el servidor sabe que es la misma persona.
+
+```
+Set-Cookie: visitante=q3Zk…; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000
+```
+
+- **`HttpOnly`**: ningún script de la página la ve en `document.cookie`. Si un día se colara código ajeno ([Seguridad en el navegador](/navegador/seguridad)), no se la podría llevar.
+- **`SameSite`**: dice si viaja cuando el pedido viene **desde otro sitio**. `Lax` deja que viaje cuando alguien hace clic en un enlace desde WhatsApp (justo lo que queremos). `Strict` no la manda nunca desde otro sitio: es la que lleva la **sesión del panel**, así una página tramposa no puede borrar tus enlaces en tu nombre.
+- **`Max-Age`**: cuántos segundos dura. Sin él, se borra al cerrar el navegador.
+
+### Un acortador puede servir para engañar
+
+Un enlace corto **esconde adónde lleva**. Es justo lo que busca quien quiere engañar, así que Cortito revisa cada destino con `new URL()` ([Seguridad en Node](/servidor/seguridad-node)):
+
+```js
+new URL('https://banco.com@malo.com/').hostname   // "malo.com": lo de antes de la @ es un usuario
+new URL('javascript:alert(1)').protocol            // "javascript:": no lleva a ningún sitio, ejecuta código
+```
+
+Solo pasan `http:` y `https:`, sin usuario antes de la `@` y sin apuntar a la misma computadora.
+
+### Comparar una clave sin dar pistas
+
+`a === b` deja de comparar en la primera letra distinta: tarda un poquito menos cuando la primera letra ya está mal. Midiendo millones de intentos, eso dice cuántas letras acertaste. **`crypto.timingSafeEqual(a, b)`** tarda siempre lo mismo. Pide dos `Buffer` del mismo largo, así que antes se pasan las dos claves por SHA-256, que siempre da 32 bytes.
+
+### Pruebas sin librerías: `node:test`
+
+Node trae su propio corredor de pruebas ([Testing](/herramientas/testing)). `node --test` busca los archivos que terminan en `.test.js` y los corre:
+
+```js
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+test('suma', () => {
+  assert.equal(1 + 1, 2);
+});
+```
+
+Para probar el servidor entero, la prueba lo **importa** en vez de correrlo. Por eso `servidor.js` exporta `servidor` y solo llama a `listen()` cuando lo corres tú (`esPrincipal`, arriba del archivo).
+
+## Antes de empezar
+
+1. **Necesitas Node 22.13 o más nuevo** (`node --version`). No hay nada que instalar: Cortito no usa librerías.
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **Desde la carpeta, en una terminal: `npm run dev`.** Es `node --watch --env-file=.env servidor.js`: `--watch` reinicia el servidor cada vez que guardas, y `--env-file` lee las variables de `.env` ([Node hoy](/servidor/node-hoy)). Hasta el paso 1 no hace nada: el servidor todavía no existe.
+4. **Ten a mano `curl`** (viene en Windows, macOS y Linux) **y la consola del navegador** (F12): los «Cómo comprobarlo» usan las dos.
+
+Hay cinco archivos con JavaScript:
+
+- **`semilla.js`**, ya hecho: los seis enlaces de ejemplo (`ENLACES`) y `clicsDeEjemplo()`, que inventa dos semanas de clics, siempre los mismos.
+- **`servidor.js`**, Node: los pasos 1 a 8. Arriba ya están los `import`, `PUERTO`, `BASE` (el archivo de la base), `CLAVE_PANEL`, `CARPETA` (la carpeta `publico/`) y `esPrincipal`.
+- **`publico/app.js`**, el panel: los pasos 9 a 12. Arriba ya están `estado`, `$`, `crear()`, `crearSvg()`, `numero` (un `Intl.NumberFormat`), `corto(clave)`, `enlaceElegido()` y `sitioDe(destino)`.
+- **`servidor.test.js`**: el paso 13.
+- **`package.json`**: los scripts `dev`, `start` y `test`, y `"type": "module"`, para usar `import`.
+
+<Nota tipo="cuidado">
+**El archivo `.env` trae la clave del panel**, `CLAVE_PANEL=lomo-saltado-con-arroz`. Viene en el proyecto para que funcione al toque, pero en un proyecto de verdad el `.env` **nunca** se sube a GitHub: va en el `.gitignore`, y cada computadora tiene el suyo.
+</Nota>
+
+## El paso a paso
+
+### Parte A: el servidor
+
+<Paso n={1} proyecto="28-acortador" slug="acortador">
+
+El servidor y sus rutas.
+
+**Una ruta** es un método y un camino: `ruta('GET', '/api/enlaces/:clave', atender)` la anota en la lista **`rutas`**, con el camino partido en sus pedazos. **`buscarRuta(metodo, camino)`** recorre la lista y compara pedazo por pedazo. Los que empiezan con `:` aceptan cualquier cosa y se guardan en `params`: para `/api/enlaces/cusco`, `{ clave: 'cusco' }`.
+
+**`responder(respuesta, estado, dato)`** contesta un JSON, o nada, si no hay dato (un `204`). **`servirArchivo(respuesta, camino)`** manda un archivo de la carpeta `publico/` con su tipo, que sale de la extensión (`TIPOS`). Cuida dos cosas:
+
+- Solo los tipos de la lista: nunca la base (`.db`) ni el `.env`.
+- Con `resolve()` se deshacen los `..`. Si el archivo queda **fuera de `publico/`**, no se manda. Así `servidor.js`, que está una carpeta más arriba, nunca se entrega.
+
+**`atender(pedido, respuesta)`** recibe cada pedido. Primero busca una ruta; si no hay y es un `GET`, prueba con un archivo del panel; si tampoco, contesta `404`. Un error inesperado queda en la terminal y contesta `500`. Las líneas marcadas con `// PASO 3`, `// PASO 7` y `// PASO 8` las escribes en esos pasos.
+
+En el arranque, **`export const servidor = createServer(atender)`**, y si lo corriste tú (`esPrincipal`), `servidor.listen(PUERTO)`.
+
+<Comprueba>
+
+La terminal dice «Cortito en http://localhost:3000». Ábrelo: se ve el panel vacío (todavía no tiene JavaScript). En otra terminal:
+
+```
+curl -i http://localhost:3000/estilos.css
+curl -i http://localhost:3000/servidor.js
+curl -i http://localhost:3000/%2e%2e/servidor.js
+```
+
+El primero da `200` con `Content-Type: text/css`; los otros dos, `404`.
+
+</Comprueba>
+
+<Pistas>
+
+- `extname('/fotos/cusco.jpg')` es `'.jpg'`. Para `/`, sirve `index.html`.
+- Compara con `CARPETA + sep`, no solo con `CARPETA`: si no, una carpeta vecina llamada `publico-secreto` pasaría la prueba.
+- `decodeURIComponent` antes de `resolve()`: `%2e%2e` es `..` escrito de otra forma.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="28-acortador" slug="acortador">
+
+La base de datos con `node:sqlite`.
+
+**`new DatabaseSync(BASE)`** abre el archivo `enlaces.db` (lo crea si no existe). Con `db.exec()` se crean dos tablas ([Bases de datos con node:sqlite](/servidor/sqlite)):
+
+- **`enlaces`**: `clave` (la clave primaria), `destino`, `titulo`, `foto` y `creado`.
+- **`clics`**: uno por fila, con su `clave`, la `fecha` en milisegundos, el `visitante` y el `origen`. La `clave` apunta a `enlaces` con **`REFERENCES … ON DELETE CASCADE`**: al borrar un enlace, la base borra sus clics. SQLite solo lo cumple con `PRAGMA foreign_keys = ON`.
+
+Agrega un **índice** sobre `(clave, fecha)`: las estadísticas buscan los clics de un enlace en unas fechas, y sin índice SQLite tendría que leerlos todos.
+
+Las consultas se preparan **una vez**, en el objeto **`sql`**: `todos`, `uno`, `crear`, `clic` y `cuantos`. `todos` junta cada enlace con sus clics (`LEFT JOIN`, para que salgan también los que tienen cero) y cuenta personas con **`COUNT(DISTINCT c.visitante)`**.
+
+**`sembrar()`**: si la base está vacía, carga los enlaces de ejemplo y sus clics, entre **`BEGIN` y `COMMIT`**. Son más de 2.600 `INSERT`: en una sola transacción SQLite los escribe de una vez, y no de a uno.
+
+Por último, la ruta **`GET /api/enlaces`**, que contesta `sql.todos.all()`.
+
+<Comprueba>
+
+```
+curl http://localhost:3000/api/enlaces
+```
+
+Llega una lista de seis enlaces, con `cusco` primero: más de 1.200 clics y unas 800 personas. Junto a `servidor.js` apareció `enlaces.db`. Si lo borras, el servidor se reinicia y lo vuelve a crear con los ejemplos.
+
+</Comprueba>
+
+<Pistas>
+
+- Los `?` de una consulta preparada se llenan con `run(a, b)`, `get(a)` o `all(a)`, en orden. Nunca armes el SQL pegando textos: eso es la inyección de SQL.
+- `sql.cuantos.get().n` dice cuántos enlaces hay.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="28-acortador" slug="acortador">
+
+Redirigir y contar el clic.
+
+En `atender`, lo que no es una ruta ni un archivo, y no tiene otra `/`, es una clave: **`redirigir(pedido, respuesta, clave)`**.
+
+- Si la clave no existe, una página corta de `404`, **sin repetir la clave**: lo que viene en la dirección lo escribió cualquiera, y pegarlo en el HTML es la puerta del XSS.
+- **`leerCookies(pedido)`** parte el encabezado `Cookie` (`'visitante=q3Zk…; otra=1'`) en un objeto. Si no hay un `visitante` válido, se crea uno con `randomBytes(12).toString('base64url')` y se manda con `Set-Cookie`, como en «Lo nuevo».
+- **`origenDe(referer)`**: el sitio desde donde vino el clic (`web.whatsapp.com`), sacado del encabezado `Referer`, o `'directo'`.
+- Se guarda el clic y se contesta **`302`** con `Location` y `Cache-Control: no-store`.
+
+<Comprueba>
+
+```
+curl -i http://localhost:3000/cusco
+curl -i http://localhost:3000/colka
+```
+
+El primero da `302`, con `Location: https://es.wikipedia.org/wiki/Cuzco?…` y `Set-Cookie: visitante=…; HttpOnly`. El segundo, `404`. Abre http://localhost:3000/machu en el navegador: te lleva a Wikipedia. En las DevTools (Aplicación › Cookies) está `visitante`, y si escribes `document.cookie` en la consola, no aparece.
+
+</Comprueba>
+
+<Pistas>
+
+- Un valor de cookie puede tener `=`: junta el resto con `valor.join('=')`.
+- No le creas a la cookie que llega: revisa que tenga la forma de un id (`/^[\w-]{16,40}$/`) antes de guardarla.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="28-acortador" slug="acortador">
+
+Validar el destino y la clave.
+
+**`validarDestino(texto)`** devuelve `{ url }` con el enlace ya normalizado (`url.href`), o `{ error }` con el motivo, en palabras que se puedan mostrar en el panel. Rechaza un texto vacío o de más de 2000 caracteres, lo que `new URL` no entiende, los protocolos que no son `http:` ni `https:`, un usuario o contraseña antes de la `@`, y los que apuntan a esta computadora (`localhost`, `127.0.0.1`, o un nombre sin punto).
+
+**`validarClave(clave)`** devuelve `null` si sirve, o el motivo. Una clave lleva de 1 a 30 minúsculas, cifras o guiones, sin guion al principio ni al final, y no puede ser una de las **`RESERVADAS`**: `api`, `fotos`, `app.js`… Si alguien creara `/api`, taparía las rutas del panel.
+
+**`claveNueva()`** inventa una de 5 letras, sin las que se confunden al dictarlas (`l` y `1`, `o` y `0`), y prueba otra si ya existe. Las dos funciones de validar se **exportan**, para probarlas en el paso 13.
+
+<Comprueba>
+
+En la terminal, desde la carpeta del proyecto:
+
+```
+node --input-type=module -e "const { validarDestino, validarClave } = await import('./servidor.js'); console.log(validarDestino('https://banco.com@malo.com'), validarDestino(' HTTP://Ejemplo.com '), validarClave('api'))"
+```
+
+Se ve un `error` por la `@`, `{ url: 'http://ejemplo.com/' }` y el motivo de `api`.
+
+</Comprueba>
+
+<Pistas>
+
+- `new URL()` lanza un error si no entiende el texto: va dentro de un `try`.
+- `url.hostname` ya viene en minúsculas, y `[::1]` es `localhost` en IPv6.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="28-acortador" slug="acortador">
+
+Entrar al panel, crear y borrar.
+
+**Las sesiones** viven en un `Map` (`sesiones`): el id de cada sesión y cuándo vence. **`conSesion(pedido)`** busca el id de la cookie `sesion` y revisa que no haya vencido. Ahora `GET /api/enlaces` (y las rutas que siguen) contestan `401` sin sesión: es la línea marcada `// PASO 5` del paso 2.
+
+**`mismaClave(a, b)`** compara con `timingSafeEqual`, como en «Lo nuevo». **`leerJson(pedido)`** junta el cuerpo de a trozos, con un tope de 4096 caracteres, y devuelve `null` si no es JSON. Además exige `Content-Type: application/json`: un formulario de otro sitio puede mandar un `POST` a tu servidor, pero no con ese tipo sin pedir permiso antes (CORS).
+
+Las rutas:
+
+- **`POST /api/entrar`** con `{ clave }`: si es la del `.env`, crea una sesión de 8 horas y manda la cookie `sesion` con `HttpOnly; SameSite=Strict`. Contesta `204`, o `401` si la clave está mal.
+- **`GET /api/sesion`**: `{ dentro: true }` o `false`, para que el panel sepa si pedir la clave. **`POST /api/salir`** borra la sesión.
+- **`POST /api/enlaces`** con `{ destino, clave }`: valida los dos (sin clave, `claveNueva()`). Contesta **`201`** con el enlace creado, **`400`** con el motivo o **`409`** si la clave ya existe.
+- **`DELETE /api/enlaces/:clave`**: `204`, o `404` si no existía.
+
+<Comprueba>
+
+En la consola del navegador, en http://localhost:3000:
+
+```js
+const json = { 'Content-Type': 'application/json' };
+(await fetch('/api/enlaces')).status                     // 401
+await fetch('/api/entrar', { method: 'POST', headers: json, body: JSON.stringify({ clave: 'lomo-saltado-con-arroz' }) });
+(await fetch('/api/enlaces')).status                     // 200
+const r = await fetch('/api/enlaces', { method: 'POST', headers: json, body: JSON.stringify({ destino: 'https://es.wikipedia.org/wiki/Arequipa', clave: 'arequipa' }) });
+r.status                                                 // 201 (y 409 si lo repites)
+```
+
+Abre http://localhost:3000/arequipa: te lleva a Wikipedia. Después, `(await fetch('/api/enlaces/arequipa', { method: 'DELETE' })).status` da `204`.
+
+</Comprueba>
+
+<Pistas>
+
+- `crypto.timingSafeEqual` lanza un error si los dos `Buffer` tienen distinto largo: por eso se comparan las huellas SHA-256 y no las claves.
+- La clave que llega se pasa a minúsculas antes de validarla: `Colca` y `colca` son la misma.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="28-acortador" slug="acortador">
+
+Las estadísticas de un enlace.
+
+**`CONSULTA_POR_DIA`** agrupa los clics de un enlace por día. La fecha está en milisegundos; `date(fecha / 1000, 'unixepoch', 'localtime')` la convierte en `'2026-12-06'`, en la hora de tu computadora. Cada día lleva sus `clics` (`COUNT(*)`) y sus `personas` (`COUNT(DISTINCT visitante)`). La consulta se exporta, porque el panel la muestra tal cual.
+
+**`GET /api/enlaces/:clave/clics`** contesta:
+
+- `clics` y `personas` en total;
+- **`dias`**: los últimos 14, del más viejo al de hoy. Los días sin clics **no salen** en la consulta, así que se agregan con 0, para que el gráfico no tenga huecos (`diaDeHace(n)` da la fecha de hace n días);
+- **`origenes`**: los cuatro sitios que más clics mandaron;
+- `consulta`: el texto de `CONSULTA_POR_DIA`.
+
+<Comprueba>
+
+En la consola, ya dentro del panel:
+
+```js
+const s = await (await fetch('/api/enlaces/ceviche/clics')).json();
+s.dias.length                      // 14
+s.dias.reduce((t, d) => t + d.clics, 0) === s.clics   // true
+s.origenes[0]                      // { origen: 'web.whatsapp.com', clics: … }
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `new Date('2026-11-23T00:00').getTime()` es la medianoche de ese día en tu hora: así se calcula el `desde` de la consulta.
+- Un `Map` con el día como clave sirve para buscar rápido si la consulta trajo ese día.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="28-acortador" slug="acortador">
+
+Encabezados de seguridad.
+
+**`ponerEncabezados(respuesta)`** se llama al principio de `atender` (la línea `// PASO 7`), así va en **todas** las respuestas:
+
+- **`Content-Security-Policy`**: `default-src 'self'` (scripts, estilos, fuentes y pedidos, solo de este servidor), `img-src 'self' data:`, `frame-ancestors 'none'` (ningún sitio puede meter el panel en un iframe), `base-uri 'none'` y `form-action 'self'`.
+- **`X-Content-Type-Options: nosniff`**: el navegador usa el `Content-Type` que mandaste, sin adivinar.
+- **`Referrer-Policy: no-referrer`**: cuando sales del panel, el otro sitio no sabe de dónde venías.
+- **`Cross-Origin-Opener-Policy: same-origin`**: una ventana de otro sitio que abras desde el panel no lo puede controlar.
+
+<Comprueba>
+
+```
+curl -I http://localhost:3000/
+curl -I http://localhost:3000/machu
+```
+
+Los dos traen la `Content-Security-Policy` y los demás. En la consola del navegador, `eval('1 + 1')` ahora da un error: la CSP no deja ejecutar texto como código.
+
+</Comprueba>
+
+<Pistas>
+
+- `setHeader` guarda el encabezado, y `writeHead` lo manda junto con los suyos: por eso se puede poner antes de saber qué se va a contestar.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="28-acortador" slug="acortador">
+
+Los pedidos en vivo, con Server-Sent Events.
+
+**`anotar(pedido, respuesta, url)`** se llama en `atender` (la línea `// PASO 8`). Escucha el evento **`finish`** de la respuesta, que llega cuando ya se mandó, y arma una línea: `hora`, `metodo`, `ruta`, `estado`, `ms` (con `performance.now()`), `destino` (el `Location`), `cookie` y `origen`. La cookie va **sin su valor**: `sesion=…; HttpOnly…`. Una sesión anotada en un registro es una sesión robada. Los archivos del panel (`.css`, `.jpg`…) no se anotan, que si no taparían todo lo demás.
+
+Cada línea se manda a los **`oyentes`** (las respuestas abiertas) como `data: {…}`, y se guarda en **`ultimos`**, las 40 más nuevas.
+
+**`GET /api/eventos`**, con sesión, abre el stream como en [Tiempo real](/navegador/tiempo-real): `Content-Type: text/event-stream`, `retry: 2000` y las de `ultimos`, con **`event: antes`**: el panel las muestra, pero sus clics ya están en la base y no los debe contar otra vez. Cuando el panel se cierra (`close`), deja de ser oyente.
+
+Cada 15 segundos, un comentario (`: sigo aquí`) para que nada en el camino corte la conexión por callada. Ese `setInterval` lleva **`.unref()`**: así no mantiene vivo a Node, y las pruebas del paso 13 terminan solas.
+
+<Comprueba>
+
+Ya dentro del panel, abre http://localhost:3000/api/eventos en una pestaña: se ven las líneas, en texto. En otra pestaña, abre http://localhost:3000/cusco y vuelve: apareció `data: {"hora":…,"metodo":"GET","ruta":"/cusco","estado":302,…}`.
+
+</Comprueba>
+
+<Pistas>
+
+- `respuesta.getHeader('Location')` lee lo que ya se mandó.
+- Con `cookie.replace(/=[^;]*/, '=…')` se cambia solo el primer valor: el de la cookie, no el de `Max-Age`.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: el panel
+
+<Paso n={9} proyecto="28-acortador" slug="acortador">
+
+Entrar, listar, crear y borrar.
+
+**`api(ruta, { metodo, dato })`** hace todos los pedidos. Manda el dato como JSON, devuelve lo que contesta el servidor, y si contesta un error **lanza una excepción con el mensaje del servidor**: así el panel no repite las reglas de validación, las muestra. Con un `401`, abre el diálogo **`#entrar`** con `showModal()` ([Diálogos y popovers](/navegador/dialogos-y-popovers)).
+
+- El formulario del diálogo manda la clave a `/api/entrar`. Si sirve, cierra el diálogo y llama a **`iniciar()`**, que también corre al abrir la página: pregunta por `/api/sesion`, muestra «Salir» y carga todo.
+- **`cargar()`** pide los enlaces y elige el primero. **`pintarLista()`** clona la plantilla `#tpl-enlace` para cada uno, con su foto (o las letras del sitio, si no tiene), su clave, su destino y sus clics. El elegido lleva `aria-current`, y el botón de borrar dice cuál borra.
+- **`elegir(clave)`** cambia el elegido y pinta todo otra vez.
+- **«+ nuevo»** muestra el formulario. Al mandarlo, si el servidor contesta un error, se ve en `#error-nuevo`. Si no, el nuevo queda elegido.
+- **«Borrar»** abre el diálogo `#confirmar`. Sus botones están en un `<form method="dialog">`: el diálogo se cierra con el `value` del botón en `returnValue`, y solo se borra si es `'si'`.
+
+<Comprueba>
+
+Recarga el panel: pide la clave. Con `lomo-saltado-con-arroz` se ven los seis enlaces, `/cusco` primero. Crea uno con el destino `javascript:alert(1)`: aparece en rojo «Solo enlaces http o https…». Créalo con un enlace de verdad y la clave `colca`, y bórralo después.
+
+</Comprueba>
+
+<Pistas>
+
+- `respuesta.json()` falla con un `204`, que no trae cuerpo: revisa el `status` antes.
+- `evento.preventDefault()` en el formulario del diálogo: si no, se cierra aunque la clave esté mal.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="28-acortador" slug="acortador">
+
+La consulta, el gráfico y la tabla.
+
+**`cargarClics(clave)`** pide las estadísticas y las guarda en `estado.stats`. Si mientras llegaban ya eligieron otro enlace, no las pinta.
+
+**`colorearSql(sql)`** parte la consulta en trozos con una expresión regular: palabras clave (`SELECT`, `GROUP BY`…) en rojo, funciones (`COUNT`, `date`) en violeta, textos entre comillas en celeste, `?` y números en azul. Cada trozo es un `<span>` con su clase, y el texto entre medio va como texto. **`pintarConsulta()`** la muestra dentro de ``db.prepare(`…`)``, tal como está en el servidor.
+
+**`pintarGrafico()`** dibuja las barras en el `<svg>` al **tamaño real de su caja** (`clientWidth` y `clientHeight`): una barra azul por día con los clics, una violeta más angosta adentro con las personas, la de hoy en verde, y el número arriba de la más alta ([Canvas y SVG](/navegador/canvas-y-svg)). Un **`ResizeObserver`** lo vuelve a dibujar cuando la caja cambia de tamaño. Si la caja está escondida (mide 0), no dibuja nada.
+
+**`pintarStats()`** pinta el resumen, el gráfico, la tabla (`<details>`, con el día más nuevo arriba) y de dónde vinieron, en porcentajes (`Intl.NumberFormat` con `style: 'percent'`).
+
+<Comprueba>
+
+Elige `/machu`: la consulta muestra `porDia.all('machu', desde)` en colores, y el gráfico, 14 barras. Achica la ventana: las barras se acomodan. En «Ver como tabla» están los 14 días, con sus números.
+
+</Comprueba>
+
+<Pistas>
+
+- La altura de cada barra es `(alto disponible × clics) / máximo`. Con `Math.max(1, …)` el máximo nunca es 0.
+- Los elementos de SVG se crean con `createElementNS`: eso hace `crearSvg()`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={11} proyecto="28-acortador" slug="acortador">
+
+Los pedidos en vivo, con colores.
+
+**`conectarVivo()`** abre un **`EventSource('/api/eventos')`**. Con `open`, el estado de arriba dice «escuchando», en verde; con `error`, «reintentando», en rojo (`EventSource` se reconecta solo). Escucha dos eventos: `message` (los nuevos) y **`antes`** (los repetidos).
+
+**`recibirPedido(p, nuevo)`** agrega una línea al registro, como en una consola: la hora, el método en violeta, la ruta en celeste, el estado en verde (`2xx`, `3xx`) o rojo (`4xx`, `5xx`) y una nota de **`notaDe(p)`**: adónde redirigió, qué cookie puso, o los milisegundos. Baja hasta el final solo si ya estabas abajo: si subiste a leer, no te mueve. Deja las últimas 150 líneas.
+
+Si es nuevo y es un `302`, **`contarClic(clave, nuevo)`** suma el clic (y una persona, si el servidor puso la cookie `visitante`), sin preguntarle al servidor. Las estadísticas del elegido se piden otra vez medio segundo después del **último** clic, no en cada uno.
+
+<Comprueba>
+
+Con el panel abierto, abre http://localhost:3000/ceviche en otra pestaña, y después http://localhost:3000/nada. En el panel aparecen las dos líneas, `302` en verde con su `Location` y `404` en rojo, y el contador de `/ceviche` sube uno.
+
+</Comprueba>
+
+<Pistas>
+
+- `fuente.addEventListener('antes', …)` recibe los eventos que el servidor mandó con `event: antes`. Los que no traen `event:` llegan como `message`.
+- Cierra el `EventSource` anterior antes de abrir otro, o vas a recibir todo dos veces.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={12} proyecto="28-acortador" slug="acortador">
+
+La vista «Ovillo».
+
+El botón de arriba cambia entre la consola y el ovillo (**`cambiarVista()`**, con `aria-pressed`). Es la misma información, de otra forma:
+
+- Arriba, el **enlace largo**, que se desvanece a la derecha.
+- Un **hilo** (un `<path>` con `stroke-dasharray` animado) entra en un **ovillo**: un círculo con seis elipses giradas y una sombra con un `radialGradient`. **`lanaDe(clave)`** elige sus colores a partir de la clave, así cada enlace tiene siempre los mismos.
+- A la izquierda, la **vista previa**, con la foto, el sitio y el título. A la derecha, la **etiqueta** con el enlace corto y sus clics.
+- **Copiar** usa `navigator.clipboard.writeText()`. **Compartir** usa `navigator.share()` si el navegador puede (en el teléfono). **Acortar otro** vuelve a la consola con el formulario abierto.
+- Abajo, **todos los ovillos**, del tamaño de sus clics, para elegir otro. El **área** crece con los clics, así que el radio crece con la **raíz cuadrada**: si no, un enlace con el doble de clics parecería tener cuatro veces más.
+
+<Comprueba>
+
+Toca «Ver como ovillo»: se ve el ovillo de `/cusco`, el más grande de abajo. Toca `/causa`: cambian el enlace largo, la foto y la etiqueta. «Copiar» dice «Copiado.». Vuelve a la consola: el gráfico sigue ahí.
+
+</Comprueba>
+
+<Pistas>
+
+- Cada ovillo necesita su propio `id` de `radialGradient`: si dos comparten id, el segundo usa el del primero.
+- Al volver a la consola, dibuja el gráfico otra vez: mientras estaba escondido, su caja medía 0.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: las pruebas
+
+<Paso n={13} proyecto="28-acortador" slug="acortador">
+
+Probar el servidor con `node:test`.
+
+En `servidor.test.js`, antes de importar el servidor, se cambian dos variables de entorno: **`BASE = ':memory:'`** (una base que vive en la memoria y desaparece al terminar: tu `enlaces.db` no se toca) y una `CLAVE_PANEL` de prueba. Después, **`await import('./servidor.js')`**: como `esPrincipal` es `false`, no escucha solo.
+
+**`before()`** lo pone a escuchar en el **puerto 0**, que quiere decir «el que esté libre», y arma la dirección con `servidor.address().port`. **`after()`** lo cierra.
+
+Las pruebas:
+
+- **`validarDestino`** y **`validarClave`**, solas, con muchos casos buenos y malos, en un `for`.
+- Una redirección con `fetch(…, { redirect: 'manual' })`: si no, `fetch` seguiría hasta Wikipedia. Revisa el `302`, el `Location` y la cookie.
+- Una clave que no existe da `404`. Sin sesión, `401`, y una clave del panel mala no entra.
+- Con sesión, el recorrido entero: crear (`201`), repetir (`409`), uno malo (`400`), redirigir, contar el clic, borrar (`204`) y que ya no exista.
+- El servidor no entrega sus propios archivos, y la página trae la CSP.
+
+<Comprueba>
+
+Detén el servidor (Ctrl+C) y corre `npm test`:
+
+```
+✔ validarDestino acepta http y https, y los deja normalizados
+✔ validarDestino rechaza los enlaces que sirven para engañar
+…
+ℹ pass 8
+ℹ fail 0
+```
+
+Cambia el `302` del paso 3 por un `301` y vuelve a correrlo: una prueba falla, y te dice cuál y por qué.
+
+</Comprueba>
+
+<Pistas>
+
+- `assert.match(texto, /regex/)` revisa que un texto tenga una forma, sin escribirlo entero.
+- Si `npm test` no termina, algo mantiene vivo a Node: revisa el `.unref()` del paso 8.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A escribir rutas con partes variables (`:clave`) y a redirigir con **`302`** y `Location`, y por qué un `301` no se puede contar.
+- A guardar en **`node:sqlite`** con claves foráneas (`ON DELETE CASCADE`), un índice, consultas preparadas, una transacción y un `GROUP BY` por día.
+- A usar **cookies** `HttpOnly` con `SameSite=Lax` o `Strict`, y a llevar una **sesión** con una clave comparada en tiempo constante.
+- A **validar** lo que llega: el JSON con tope y con su `Content-Type`, y los enlaces con `new URL`, para que nadie use tu acortador para engañar.
+- A mandar encabezados de seguridad: **CSP**, `nosniff`, `Referrer-Policy`.
+- A mandar los pedidos en vivo con **Server-Sent Events**, con eventos con nombre, y a anotar sin guardar secretos.
+- A dibujar un gráfico de barras en **SVG** que se acomoda con `ResizeObserver`, y a usar `<dialog>`.
+- A probar un servidor entero con **`node:test`**: una base en memoria, el puerto 0 y `fetch`.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Un código QR:** que el ovillo muestre también el QR del enlace corto, dibujado en un canvas (hay librerías, o puedes escribir el algoritmo).
+- **Enlaces que vencen:** una columna `vence` en `enlaces`; pasada la fecha, el enlace contesta `410 Gone`.
+- **Publicarlo:** súbelo a un hosting que corra Node (con un disco para `enlaces.db`), con un dominio corto y una `CLAVE_PANEL` de verdad. Ahí vas a necesitar `Secure` en las cookies, porque el sitio va a ser https.
