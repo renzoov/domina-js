@@ -59,6 +59,10 @@ const ABRIR_OPFS = `Este proyecto guarda los archivos en el disco privado del na
 no lo deja usar si abres \`index.html\` con doble clic. Ábrelo con un servidor local: en VS Code, instala
 la extensión Live Server, haz clic derecho en \`index.html\` y elige «Open with Live Server».`;
 
+const ABRIR_WEBRTC = `Este proyecto conecta dos pestañas con WebRTC y lee los archivos de ejemplo con fetch. Ábrelo con
+un servidor local: en VS Code, instala la extensión Live Server, haz clic derecho en \`index.html\` y elige
+«Open with Live Server». Después abre la misma dirección en otra pestaña o ventana.`;
+
 const ABRIR_NODE = `Tiene dos partes. La primera funciona solo en el navegador, entre pestañas: ábrela con un servidor
 local, como la extensión Live Server de VS Code (clic derecho en \`index.html\`, «Open with Live Server»).
 Con doble clic anda en Chrome y Firefox, pero no en Safari, que no deja que dos pestañas de archivos
@@ -76,7 +80,7 @@ Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/
 
 Cada paso tiene su lugar en ${lista.length > 1 ? 'su archivo' : nombres}, entre \`// PASO n\` y \`// FIN PASO n\`.
 
-${modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 };
 
@@ -102,8 +106,10 @@ const usaWorker = (dirFinal) => {
 };
 /** ¿El app.js guarda en el disco privado del navegador (OPFS)? Chromium no lo deja usar con file:// */
 const usaOpfs = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /navigator\.storage\.getDirectory\(/.test(readFileSync(join(dirFinal, 'app.js'), 'utf8'));
-/** ¿Hay que servirla por http? Con un servidor propio (servidor.js, que corre con Node), con módulos, con un Service Worker (sw.js), con un Web Worker o con OPFS: ninguno funciona con file:// */
-const necesitaServidor = (dirFinal) => (existsSync(join(dirFinal, 'servidor.js')) ? 'node' : usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : usaOpfs(dirFinal) ? 'opfs' : null);
+/** ¿El app.js conecta pestañas con WebRTC? Con file:// no lee los ejemplos con fetch, y Safari no comparte BroadcastChannel */
+const usaWebrtc = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /new RTCPeerConnection\(/.test(readFileSync(join(dirFinal, 'app.js'), 'utf8'));
+/** ¿Hay que servirla por http? Con un servidor propio (servidor.js, que corre con Node), con módulos, con un Service Worker (sw.js), con un Web Worker, con OPFS o con WebRTC: ninguno anda bien con file:// */
+const necesitaServidor = (dirFinal) => (existsSync(join(dirFinal, 'servidor.js')) ? 'node' : usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : usaOpfs(dirFinal) ? 'opfs' : usaWebrtc(dirFinal) ? 'webrtc' : null);
 
 async function inicial(carpeta) {
   const base = join(PROYECTOS, carpeta);
@@ -242,7 +248,7 @@ async function correrNode(dir) {
 }
 
 /** Un servidor de archivos mínimo en un puerto libre, para las páginas con módulos */
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.pdf': 'application/pdf', '.webm': 'video/webm', '.mp4': 'video/mp4' };
 function servir(dir) {
   const servidor = createServer((pedido, respuesta) => {
     let ruta = join(dir, decodeURIComponent(new URL(pedido.url, 'http://x').pathname));

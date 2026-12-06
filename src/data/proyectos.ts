@@ -126,7 +126,7 @@ export const proyectos: Proyecto[] = [
   { numero: 26, slug: 'chat', titulo: 'Chat en tiempo real', nivel: 'avanzado', tamano: 'chico', servidor: true, publicado: true,
     resumen: 'Primero entre pestañas y sin servidor; después, con un servidor Node sin librerías.',
     temas: ['Server-Sent Events', 'node:sqlite', 'BroadcastChannel'] },
-  { numero: 27, slug: 'transferencia-p2p', titulo: 'Transferencia de archivos', nivel: 'avanzado', tamano: 'tercio',
+  { numero: 27, slug: 'transferencia-p2p', titulo: 'Transferencia de archivos', nivel: 'avanzado', tamano: 'tercio', publicado: true,
     resumen: 'Del teléfono a la computadora, directo, sin subir el archivo a ningún servidor.',
     temas: ['WebRTC', 'ArrayBuffer', 'SHA-256'] },
   { numero: 28, slug: 'acortador', titulo: 'Acortador de enlaces', nivel: 'avanzado', tamano: 'tercio', servidor: true,

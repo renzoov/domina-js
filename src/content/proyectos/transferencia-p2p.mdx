@@ -1,0 +1,414 @@
+---
+slug: transferencia-p2p
+carpeta: 27-transferencia-p2p
+horas: 6
+intro: 'Al toque pasa archivos de un equipo a otro <b>directo</b>, sin subirlos a ningún servidor, y se ve como el <b>tablero de salidas</b> de un aeropuerto: cada archivo es un vuelo. Los dos navegadores se conectan con <b>WebRTC</b> y se presentan sin servidor: con un código de 6 cifras entre pestañas, o con una invitación que copias y pegas entre dos equipos. El archivo viaja en <b>trozos de 16 KB</b> con una cabecera binaria, y al aterrizar se compara su <b>huella SHA-256</b>. <b>El HTML y el CSS ya están hechos</b>: tú escribes el JavaScript en 10 pasos.'
+lecciones: [navegador/tiempo-real, colecciones/datos-binarios, navegador/archivos, navegador/arrastrar-y-soltar, navegador/web-workers, navegador/seguridad, navegador/guardar-datos, biblioteca-estandar/intl]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Conectar dos navegadores: oferta, respuesta y candidatos
+
+En [Tiempo real](/navegador/tiempo-real) viste que **WebRTC** conecta dos navegadores sin que los datos pasen por un servidor. Para conectarse, cada lado tiene que saber cómo encontrar al otro, y eso se arma en tres partes:
+
+- **La oferta:** el que llama crea una `RTCPeerConnection`, abre un canal de datos y escribe una descripción de sí mismo (en un formato de texto que se llama **SDP**).
+- **Los candidatos:** mientras tanto, el navegador junta las direcciones por donde lo pueden encontrar (los candidatos **ICE**) y las agrega a la descripción.
+- **La respuesta:** el otro lado recibe la oferta, la acepta y devuelve su propia descripción. Cuando cada uno tiene la del otro, se abre el canal.
+
+```js
+const conexion = new RTCPeerConnection();
+const canal = conexion.createDataChannel('al-toque');
+await conexion.setLocalDescription();           // crea la oferta y la usa
+// …junta los candidatos, y conexion.localDescription va al otro…
+await conexion.setRemoteDescription(respuesta); // la respuesta del otro
+canal.onopen = () => canal.send('¡hola!');
+```
+
+Lo único que WebRTC no resuelve es **cómo llega la oferta al otro lado**. Casi siempre se usa un servidor propio para eso (la «señalización»). Al toque lo hace sin servidor: entre pestañas, con un `BroadcastChannel` ([Web Workers y mensajería](/navegador/web-workers)); entre dos equipos, con un texto que tú copias y pegas por el chat que quieras.
+
+### Bytes con forma: una cabecera binaria
+
+Un canal de datos manda texto o bytes. Los avisos («sale tal archivo», «llegó») van como JSON. Los trozos del archivo van como bytes, y cada uno necesita decir de qué archivo es y qué lugar ocupa. Para eso, los primeros 8 bytes de cada trozo son una **cabecera**, que se escribe y se lee con un **`DataView`** ([Datos binarios](/colecciones/datos-binarios)):
+
+```
+┌────────────────┬────────────────┬────────────────────────────────┐
+│ vuelo: 4 bytes │ trozo: 4 bytes │ hasta 16 384 bytes del archivo │
+└────────────────┴────────────────┴────────────────────────────────┘
+```
+
+```js
+const paquete = new Uint8Array(8 + pedazo.byteLength);
+const cabecera = new DataView(paquete.buffer);
+cabecera.setUint32(0, 7);      // el vuelo 7
+cabecera.setUint32(4, 41);     // el trozo 41
+paquete.set(new Uint8Array(pedazo), 8);
+```
+
+### No llenar el canal
+
+`canal.send()` no espera: pone el trozo en una fila y sigue. Si mandas 3000 trozos seguidos, la fila crece hasta que el navegador cierra el canal. La medida de esa fila es **`canal.bufferedAmount`**: cuando pasa de 1 MB, Al toque espera el evento **`bufferedamountlow`**, que avisa cuando la fila bajó de `bufferedAmountLowThreshold`. Es el mismo control de flujo de los streams, hecho a mano.
+
+### La huella: ¿llegó igual?
+
+Una huella **SHA-256** son 32 bytes que resumen un archivo: si cambia un solo byte, la huella no se parece en nada. El que manda calcula la suya con `crypto.subtle.digest()` ([Seguridad en el navegador](/navegador/seguridad)) y la manda en el aviso de salida; el que recibe calcula la del archivo armado y las compara. `crypto.subtle` solo existe en páginas seguras: `https`, `localhost` o un archivo de tu computadora.
+
+## Antes de empezar
+
+1. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+2. **Ábrelo con Live Server** (en VS Code, clic derecho en `index.html` › «Open with Live Server»), y **abre la misma dirección en otra pestaña o ventana**: vas a necesitar dos. Con doble clic no se leen los archivos de ejemplo, y Safari no deja que dos pestañas de archivos se hablen.
+3. **Abre la consola** (F12) en las dos: cada paso tiene un «Cómo comprobarlo» que la usa.
+
+En `app.js`, arriba, ya están `estado` (con el nombre de este equipo, los vuelos y un historial de ejemplo), las constantes `TROZO` (16 KB) y `CABECERA` (8 bytes), `avisar(texto)` y `extension(nombre)`.
+
+<Nota tipo="consejo">
+**Pon las dos ventanas una al lado de la otra**, y cámbiale el nombre a una en «Este equipo» (por ejemplo, «PC de la sala»). Cada pestaña se acuerda de su nombre en `sessionStorage`, que es de cada pestaña.
+</Nota>
+
+## El paso a paso
+
+<Paso n={1} proyecto="27-transferencia-p2p" slug="transferencia-p2p">
+
+El horario.
+
+**Un vuelo** es un objeto con `nombre`, `tipo` (el tipo MIME), `peso` (en bytes), `hora`, `sale`, `llega` y `estado`: `'programado'`, `'embarcando'`, `'vuelo'`, `'llego'`, `'danado'` o `'perdido'`. Los que salen de este equipo llevan `ida: true`.
+
+**`formatoPeso(bytes)`** divide de a 1000 hasta que el número quede chico, y usa un `Intl.NumberFormat` con `style: 'unit'` y la unidad que toca (`'kilobyte'`, `'megabyte'`…): sale «812 kB» o «4,2 MB», con la coma y el espacio de cada idioma ([Intl](/biblioteca-estandar/intl)). **`textoEstado(v)`** dice «Programado», «Llegó»… y, en vuelo, el porcentaje con `style: 'percent'`.
+
+**`crearFila(v)`** clona la plantilla `<template id="tpl-fila">` y la llena con `textContent`: el nombre del archivo lo eligió el otro equipo, y puede traer cualquier cosa. La miniatura es una foto si el vuelo tiene `miniatura`, y si no, la extensión («pdf»). La fila en vuelo lleva la clase `vuelo` (va invertida) y una barra con el avance.
+
+**`pintarHorario()`** pinta los vuelos de esta visita y, debajo, el historial agrupado por día con **`Map.groupBy`**: «ayer · sábado 5» sale de `Intl.RelativeTimeFormat` con `numeric: 'auto'`, que dice «ayer» en vez de «hace 1 día».
+
+**`pintar()`** llama a todo, y **`pintarPronto()`** la deja para el próximo cuadro con `requestAnimationFrame`: cuando lleguen 60 trozos por segundo, el horario se pinta una vez por cuadro, no una vez por trozo.
+
+<Comprueba>
+
+Recarga: arriba dice «Nada programado todavía», y debajo, «Ayer», con el ceviche y el lomo saltado. En la consola:
+
+```js
+formatoPeso(812_000)        // "812 kB"
+formatoPeso(4_200_000)      // "4,2 MB"
+textoEstado({ estado: 'vuelo', ida: true, enviados: 7, trozos: 10 })   // "En vuelo · 70 %"
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `new Date(hora).setHours(0, 0, 0, 0)` devuelve la medianoche de ese día en milisegundos. La resta de dos medianoches, dividida por `86_400_000` y redondeada, da los días que pasaron.
+- `toSorted()` ordena una copia: así el historial guardado no cambia de orden.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="27-transferencia-p2p" slug="transferencia-p2p">
+
+Programar los archivos que salen.
+
+**`programar(archivos)`** recibe una lista de `File` y agrega un vuelo por cada uno, con su número (`estado.siguiente++`), `ida: true`, el archivo mismo, cuántos `trozos` va a tener (`Math.ceil(peso / TROZO)`) y, si es una foto, una miniatura con **`URL.createObjectURL(archivo)`** ([Archivos](/navegador/archivos)).
+
+Los archivos llegan por tres caminos:
+
+- **«Elegir archivos»** hace clic en el `<input type="file" multiple>` escondido, y su evento `change` trae `files`.
+- **Soltarlos sobre el horario** ([Arrastrar y soltar](/navegador/arrastrar-y-soltar)): `dragover` tiene que llamar a `preventDefault()`, o el navegador abre el archivo en vez de dejarlo caer. `drop` trae `dataTransfer.files`.
+- **«Mandar los de ejemplo»** trae cada archivo de la carpeta `ejemplos/` con `fetch`, lo lee como `Blob` y lo convierte en `File` con su nombre.
+
+<Comprueba>
+
+Toca «Mandar los de ejemplo»: aparecen cuatro vuelos «Programados», con las fotos de Machu Picchu y Huacachina, el PDF del tren y el video de Cusco. Elige un archivo tuyo, y suelta otro sobre el horario. Todos van a «El otro equipo»: todavía no hay nadie del otro lado.
+
+</Comprueba>
+
+<Pistas>
+
+- Después de leer `entradaArchivos.files`, vacía el `value` del input: si no, elegir otra vez el mismo archivo no dispara `change`.
+- `Promise.all` trae los cuatro ejemplos a la vez, y los programa en el orden de la lista.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="27-transferencia-p2p" slug="transferencia-p2p">
+
+La conexión directa.
+
+**`nuevaConexion()`** cierra la anterior (si había) y crea una `RTCPeerConnection`. Cuando cambia su `connectionState`, repinta el estado de arriba.
+
+**`esperarCandidatos(conexion)`** devuelve una promesa que se cumple cuando `iceGatheringState` llega a `'complete'`: ya juntó todas sus direcciones. Así la descripción viaja una sola vez, con todo adentro. Por las dudas, a los 3 segundos sigue con lo que tenga.
+
+Las tres funciones del baile:
+
+- **`crearOferta()`**: una conexión nueva, un canal con `createDataChannel('al-toque')`, `setLocalDescription()`, esperar los candidatos y devolver la descripción.
+- **`aceptarOferta(oferta)`**: una conexión nueva que espera el canal del otro (evento `datachannel`), `setRemoteDescription(oferta)`, `setLocalDescription()` (sin argumentos crea la respuesta), esperar los candidatos y devolverla.
+- **`aceptarRespuesta(respuesta)`**: `setRemoteDescription()` en la conexión que hizo la oferta.
+
+Devuelven **`descripcion()`**: un objeto simple con `type` y `sdp`, que se puede mandar a otra pestaña o convertir en texto.
+
+**`prepararCanal(canal)`** pide los bytes como `ArrayBuffer` (`binaryType`). Al abrirse, guarda el canal en `estado.canal` y saluda: `{ tipo: 'hola', equipo }`. **`recibir(dato)`** lee el JSON de lo que llega; con un `hola`, guarda el nombre del otro. **`pintarConexion()`** dice «Conectado con…», «Conectando…» o «Sin conexión», y cambia lo que se ve en la puerta de embarque.
+
+<Comprueba>
+
+Todavía no hay cómo presentar las dos pestañas (es el paso 4), pero en una sola pestaña puedes hacer el baile completo con otra conexión de mentira. Pégalo en la consola:
+
+```js
+const otra = new RTCPeerConnection();
+otra.ondatachannel = ({ channel }) => channel.onopen = () => channel.send(JSON.stringify({ tipo: 'hola', equipo: 'La consola' }));
+await otra.setRemoteDescription(await crearOferta());
+await otra.setLocalDescription();
+await esperarCandidatos(otra);
+await aceptarRespuesta(otra.localDescription);
+```
+
+En un momento, arriba dice «Conectado con La consola». Mira `estado.conexion.localDescription.sdp`: las líneas `a=candidate` son los candidatos.
+
+</Comprueba>
+
+<Pistas>
+
+- Escucha `datachannel` **antes** de `setRemoteDescription`: el canal del otro puede llegar enseguida.
+- `JSON.parse` de algo mal escrito tira un error: envuélvelo en `try`, porque lo manda otro y puede mandar cualquier cosa.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="27-transferencia-p2p" slug="transferencia-p2p">
+
+Presentarse con un código.
+
+Entre pestañas del mismo navegador, la oferta y la respuesta viajan por un **`BroadcastChannel('al-toque')`**. Pero puede haber muchas pestañas abiertas: el **código de 6 cifras** dice cuál buscas. El baile tiene tres mensajes:
+
+1. La que se une publica `{ tipo: 'busco', codigo }`.
+2. La que abrió la puerta con ese código crea la oferta y publica `{ tipo: 'oferta', codigo, oferta }`. Cierra la puerta enseguida: es para una sola pestaña.
+3. La que buscaba acepta la oferta y publica `{ tipo: 'respuesta', codigo, respuesta }`. La primera la acepta, y se abre el canal.
+
+**`nuevoCodigo()`** sale de `crypto.getRandomValues()`, no de `Math.random()`: un código que otro pueda adivinar no sirve de puerta. Se muestra con un espacio («482 913»), y al escribirlo se le quita todo lo que no sea cifra (`replace(/\D/g, '')`).
+
+Si nadie contesta en 4 segundos, avisa: «Nadie abrió esa puerta en este navegador».
+
+<Comprueba>
+
+En una pestaña, toca «Abrir una puerta». En la otra, escribe el código y toca «Unirme». En un segundo, las dos dicen «Conectado con…» y la puerta de embarque cambia por «Cortar». Abre una tercera pestaña y prueba el mismo código: ya no contesta nadie.
+
+</Comprueba>
+
+<Pistas>
+
+- Un `BroadcastChannel` no le entrega a sí mismo lo que publica, pero sí a las otras pestañas y a otros canales de la misma. Si guardas el código que abriste y el que buscas, cada pestaña sabe qué mensajes son para ella.
+- La pestaña que abrió la puerta tiene que acordarse del código después de cerrarla, para reconocer la respuesta: guárdalo aparte (`puerta.esperando`).
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="27-transferencia-p2p" slug="transferencia-p2p">
+
+Una invitación para copiar y pegar.
+
+Entre tu teléfono y tu laptop no hay un `BroadcastChannel`: la oferta tiene que viajar como **texto**, por el chat o el correo. Pero su JSON tiene comillas, barras y saltos de línea, que un chat puede cambiar o cortar. **`empacar(desc)`** la escribe en **base64url** con `toBase64({ alphabet: 'base64url', omitPadding: true })` ([Datos binarios](/colecciones/datos-binarios)): solo letras, cifras, `-` y `_`, que pasan por cualquier chat sin romperse. Como base64 agranda los bytes en un tercio, antes los comprime con un **`CompressionStream('deflate-raw')`**: la invitación queda de unos 600 caracteres, un poco más corta que el JSON. Le agrega `altoque:` adelante, para reconocerla.
+
+**`desempacar(texto)`** hace lo contrario: `Uint8Array.fromBase64()`, `DecompressionStream` y `JSON.parse`. Y como el texto lo pegó alguien, **revisa la forma** antes de usarlo: `type` tiene que ser `'offer'` o `'answer'`, y `sdp`, un texto.
+
+Los botones:
+
+- **«Crear invitación»** pone en la caja la oferta empacada.
+- **«Copiar»** usa `navigator.clipboard.writeText()`. Si el navegador no deja, selecciona el texto para que lo copies tú.
+- **«Usar lo pegado»** desempaca: si es una oferta, la acepta y deja la respuesta en la caja, para devolverla. Si es una respuesta, la acepta.
+
+<Comprueba>
+
+Haz el baile a mano entre las dos pestañas: en una, «Crear invitación» y «Copiar»; en la otra, pégala en la caja y toca «Usar lo pegado»; copia la respuesta que aparece y pégala en la primera, con «Usar lo pegado». Se conectan, igual que con el código. En la consola:
+
+```js
+(await empacar(estado.conexion.localDescription)).length                    // unos 600: un poco menos que…
+JSON.stringify(descripcion(estado.conexion.localDescription)).length        // …esto, y sin comillas ni saltos de línea
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `new Response(stream).arrayBuffer()` lee un stream entero de una vez. Y `new Blob([texto]).stream()` convierte un texto en stream.
+- `toBase64` y `fromBase64` son nuevos (ES2026): si tu navegador no los tiene, actualízalo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="27-transferencia-p2p" slug="transferencia-p2p">
+
+Trocear el archivo y mandarlo.
+
+**`despegar()`** manda, de a uno, los vuelos `programados` que salen, mientras el canal esté abierto. Se llama al programar algo y al abrirse el canal. Una bandera (`enviando`) evita que dos llamadas manden a la vez.
+
+**`enviar(v)`**:
+
+1. Lo marca «Embarcando» y le manda al otro el aviso de salida: `{ tipo: 'salida', id, nombre, tipoArchivo, peso, trozos }`.
+2. Lo marca «En vuelo» y recorre los trozos: `archivo.slice(desde, hasta)` corta el pedazo sin leer el resto, y `await pedazo.arrayBuffer()` lo lee.
+3. Arma el paquete: un `Uint8Array` de 8 bytes más el pedazo, con la cabecera escrita con `DataView.setUint32()`.
+4. Antes de cada `send`, **`hayLugar(canal)`** espera si la fila del canal (`bufferedAmount`) pasa de 1 MB, hasta el evento `bufferedamountlow`.
+
+Si el canal se cierra en pleno vuelo, `send` tira un error: el vuelo vuelve a «Programado», para salir otra vez.
+
+<Comprueba>
+
+Conecta las dos pestañas y manda los ejemplos. En la que manda, cada vuelo pasa a «En vuelo» y la barra corre hasta el 100 % (se queda ahí: el otro lado todavía no avisa que llegó). En la consola de la que **recibe**, mira los trozos que llegan:
+
+```js
+estado.canal.addEventListener('message', ({ data }) => {
+  if (data instanceof ArrayBuffer) console.log(new DataView(data).getUint32(0), new DataView(data).getUint32(4), data.byteLength);
+});
+```
+
+Cada línea dice el vuelo, el número de trozo y su tamaño: 16392, menos el último.
+
+</Comprueba>
+
+<Pistas>
+
+- `getUint32` y `setUint32` usan *big endian* si no les dices otra cosa: los dos lados tienen que usar el mismo orden, y así lo usan.
+- Para escuchar `bufferedamountlow` y también `close` sin que quede un oyente colgado, usa `{ once: true }` y saca el otro al terminar.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="27-transferencia-p2p" slug="transferencia-p2p">
+
+Recibir los trozos y armar el archivo.
+
+**`anunciarLlegada(m)`** recibe el aviso de salida y, antes de nada, **lo revisa**: el número de vuelo y el peso tienen que ser enteros, y los trozos, los que corresponden a ese peso. Si algo no cuadra, lo ignora. Si cuadra, agrega un vuelo que llega, con un arreglo vacío para las partes, y lo guarda en `estado.llegadas` por su número.
+
+**`recibirTrozo(paquete)`** lee la cabecera con un `DataView`, busca el vuelo y guarda el pedazo **en su lugar** (`paquete.slice(CABECERA)`). Ignora lo que no tiene sentido: un vuelo que no existe, un trozo fuera de rango o repetido. Cuando están todos, llama a **`aterrizar(v)`**.
+
+**`aterrizar(v)`** arma el archivo con `new Blob(v.partes, { type })`, revisa que pese lo que dijo, lo marca «Llegó» y le avisa al otro: `{ tipo: 'llego', id, sano }`. **`confirmarLlegada(m)`**, del lado del que mandó, marca su vuelo «Llegó».
+
+**`pintarAterrizando()`** llena el panel: cuántos trozos van, la **velocidad** (los bytes que llegaron entre los segundos que pasaron, con `performance.now()`) y cuánto falta, con `Intl.NumberFormat` y la unidad `'second'`.
+
+<Comprueba>
+
+Manda los ejemplos: del otro lado aparecen «En vuelo» y, en un instante, «Llegó». El panel «Aterrizando» dice «119 de 119» trozos del video y la velocidad (entre pestañas, varios MB por segundo). Del lado que mandó, también dicen «Llegó». Para verlo volar despacio, manda un archivo grande, de 100 MB o más.
+
+</Comprueba>
+
+<Pistas>
+
+- El canal entrega los trozos en orden (es *ordered* si no dices otra cosa), pero guardarlos por su número no cuesta nada y funciona aunque no lleguen en orden.
+- `paquete.slice(8)` copia los bytes a un `ArrayBuffer` nuevo. `new Uint8Array(paquete, 8)` no copia, pero se queda con el paquete entero.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="27-transferencia-p2p" slug="transferencia-p2p">
+
+La huella SHA-256.
+
+**`huellaDe(blob)`** lee el archivo entero (`arrayBuffer()`), calcula su resumen con **`crypto.subtle.digest('SHA-256', bytes)`** y lo escribe en hexadecimal con **`toHex()`** (ES2026). Si la página no es segura, `crypto.subtle` no existe: devuelve `null` y Al toque sigue sin huella.
+
+El que manda calcula la huella mientras el vuelo dice «Embarcando», y la agrega al aviso de salida. El que recibe, en **`comprobarHuella(v)`**, calcula la del archivo armado y las compara: si son distintas, el vuelo queda **«Dañado»**, y el aviso `llego` dice `sano: false`.
+
+**`pintarHuella(v, sano)`** muestra la huella en «Último aterrizaje», en cuatro grupos de 16 (`match(/.{16}/g)`), y, si no coincide, lo dice.
+
+<Comprueba>
+
+Manda un ejemplo: en «Último aterrizaje» aparece su huella. En la consola de la que lo recibió, calcula la del archivo y compárala:
+
+```js
+const v = estado.vuelos.findLast((v) => !v.ida);
+await huellaDe(v.archivo) === v.huellaEsperada   // true
+```
+
+Ahora compara con un archivo que tenga un byte cambiado:
+
+```js
+const roto = new Blob([v.archivo.slice(0, 100), new Uint8Array([0]), v.archivo.slice(101)]);
+await huellaDe(roto)                             // nada que ver con la anterior
+```
+
+</Comprueba>
+
+<Pistas>
+
+- La huella viaja por el mismo canal que el archivo: protege contra errores, no contra alguien que cambie las dos cosas. Contra eso, WebRTC ya cifra todo el canal (DTLS).
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="27-transferencia-p2p" slug="transferencia-p2p">
+
+Ver lo que aterrizó, guardarlo y recordarlo.
+
+**`mostrar(v)`** crea una URL de Blob para el archivo y la pone en el panel: una foto en un `<img>`, un video en un `<video controls>`, y otra cosa, como su extensión. **Nunca en un `<iframe>`**: el archivo lo mandó otro, y un HTML ahí adentro correría como si fuera parte de Al toque ([Seguridad en el navegador](/navegador/seguridad)). Antes, libera la URL anterior con `URL.revokeObjectURL`.
+
+El enlace **«Guardar»** apunta a la misma URL, con el atributo **`download`** y el nombre del archivo: el navegador lo baja en vez de abrirlo.
+
+**`recordar(v)`** agrega el vuelo al historial de `localStorage` ([Guardar datos](/navegador/guardar-datos)). Solo los datos, nunca el archivo: `localStorage` guarda unos 5 MB en total. Para que se vea con su foto, **`miniaturaDe(blob)`** la dibuja de 160 píxeles en un canvas (`createImageBitmap` y `drawImage`) y la guarda como texto con `toDataURL('image/jpeg', 0.7)`: unos pocos KB. Se llama al aterrizar (del lado que recibe) y al confirmarse la llegada (del lado que manda).
+
+Al arrancar, **`leerHistorial()`** cambia el historial de ejemplo por el guardado, si hay.
+
+<Comprueba>
+
+Manda los ejemplos. En el panel se ve el último que llegó, el video de Cusco, y se puede reproducir; «Guardar plaza-cusco.webm» lo baja con su nombre. Manda solo una foto: ahora el panel la muestra. Recarga las dos pestañas: lo que mandaste aparece abajo, en «Más temprano», con su miniatura. En la consola:
+
+```js
+JSON.parse(localStorage.getItem('altoque:historial')).at(-1)
+```
+
+</Comprueba>
+
+<Pistas>
+
+- `localStorage.setItem` puede tirar un error si no hay lugar: envuélvelo en `try`, y que Al toque siga andando sin historial.
+- Una URL de Blob vive mientras viva la pestaña, y mantiene el archivo en memoria: por eso se libera la anterior.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="27-transferencia-p2p" slug="transferencia-p2p">
+
+Cuando se corta la conexión.
+
+**`cortado()`** se llama cuando se cierra el canal (evento `close`) o la conexión falla (`connectionState` en `'failed'`). Olvida el canal, cierra la conexión y revisa los vuelos: lo que estaba **saliendo** vuelve a «Programado», y sale otra vez apenas se vuelvan a conectar; lo que estaba **llegando** queda «Perdido», y se borran sus partes. Avisa qué pasó.
+
+El botón **«Cortar»** cierra la conexión a propósito, y al salir de la página (`pagehide`) también se cierra, para que el otro se entere enseguida.
+
+<Comprueba>
+
+Conecta las dos pestañas y, en una, elige un archivo grande (100 MB o más). Mientras vuela, cierra la otra pestaña: la que mandaba dice «Sin conexión» y el archivo vuelve a «Programado». Abre otra pestaña y conéctalas con un código nuevo: el archivo sale solo, otra vez.
+
+</Comprueba>
+
+<Pistas>
+
+- `conexion.close()` no dispara `connectionstatechange` en la misma pestaña: por eso «Cortar» llama a `cortado()` a mano.
+- Al crear una conexión nueva, olvida primero el canal viejo (`estado.canal = null`): si no, su `close`, que llega un momento después, cortaría la conexión nueva.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A conectar dos navegadores con **WebRTC**: la oferta, la respuesta y los candidatos ICE, y un **`RTCDataChannel`** para mandar texto y bytes.
+- A hacer la **señalización sin servidor**: con un `BroadcastChannel` y un código entre pestañas, o con una invitación comprimida (`CompressionStream`) y escrita en **base64url**.
+- A dar forma a los bytes con una **cabecera binaria** en `DataView`, y a trocear un archivo con `File.slice`.
+- A no llenar el canal con **`bufferedAmount`** y `bufferedamountlow`.
+- A comprobar que un archivo llegó igual con una **huella SHA-256** (`crypto.subtle.digest` y `toHex`).
+- A mostrar y descargar lo que llegó con **URLs de Blob** y `download`, sin meterlo nunca en un `<iframe>`.
+- A no creerle al otro lado: revisar cada aviso, cada trozo y cada invitación pegada.
+
+## Llévalo más lejos
+
+Tres ideas para seguir sin guía:
+
+- **Entre redes distintas:** agrega un servidor STUN público en `new RTCPeerConnection({ iceServers: [...] })` y prueba entre tu teléfono con datos móviles y tu laptop. ¿Cuándo hace falta además un servidor TURN?
+- **Con el servidor del chat:** usa el servidor del [proyecto 26](/proyectos/chat) para la señalización: la oferta y la respuesta viajan por Server-Sent Events, y el archivo sigue yendo directo.
+- **Seguir donde se cortó:** al reconectarse, que el que recibe diga qué trozos tiene, y que el que manda siga desde ahí en vez de empezar de cero.
