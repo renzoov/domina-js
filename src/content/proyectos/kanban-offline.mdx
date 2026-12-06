@@ -1,0 +1,473 @@
+---
+slug: kanban-offline
+carpeta: 30-kanban-offline
+horas: 10
+intro: 'Chamba es un <b>tablero de tareas</b> para la Feria Sabores de Barranco, que organizan Ana, Diego, Tomás y Lucho. Se ve como la pantalla de una cocina: cada columna es una fila de comandas, y en Haciendo cada tarea lleva su reloj, que pasa de verde a ámbar y a rojo con los días. Las tareas se arrastran con el mouse o se mueven con el teclado, todo se guarda en <b>IndexedDB</b>, Ctrl+Z deshace, dos pestañas se mantienen al día solas, y con un <b>Service Worker</b> funciona sin conexión y se instala como una app. Es el proyecto final: lo armas con las herramientas de un equipo de verdad, <b>Vite</b>, <b>TypeScript</b>, <b>Vitest</b> y <b>ESLint</b>. <b>El HTML, el CSS, los datos de ejemplo y las pruebas ya están hechos</b>: tú escribes el código en 13 pasos.'
+lecciones: [herramientas/vite, herramientas/typescript, herramientas/testing, herramientas/lint-y-formato, modulos/organizar-un-proyecto, navegador/web-components, navegador/arrastrar-y-soltar, navegador/accesibilidad, navegador/archivos, navegador/guardar-datos, navegador/web-workers, navegador/service-workers, colecciones/cambiar-sin-mutar, objetos/copias]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+
+## Lo nuevo de este proyecto
+
+### Un proyecto como los de un equipo
+
+Hasta ahora, cada proyecto era un `index.html` y un `app.js` que el navegador abría tal cual. Este es como los proyectos que vas a encontrar en un trabajo: tiene **dependencias** (`npm install`), está escrito en **TypeScript**, tiene **pruebas** que corren solas y una **revisión** del código, y lo que se publica no es lo que escribes sino lo que **arma** Vite.
+
+| Herramienta | Para qué | El comando |
+| --- | --- | --- |
+| **Vite** | Un servidor que recarga al guardar, y el armado final: junta los módulos, saca los tipos, achica todo y le pone huellas a los nombres ([Vite](/herramientas/vite)) | `npm run dev`, `npm run build` |
+| **TypeScript** | Te avisa, mientras escribes, si una tarea no tiene la forma que debería ([TypeScript](/herramientas/typescript)) | `npm run tipos` |
+| **Vitest** | Corre las pruebas de las funciones que no tocan la pantalla ([Testing](/herramientas/testing)) | `npm test` |
+| **ESLint** | Revisa el código sin correrlo: variables sin usar, `any`, comparaciones raras ([Lint y formato](/herramientas/lint-y-formato)) | `npm run lint` |
+
+`npm run revisar` corre las tres revisiones juntas. Es lo que correría un servidor de integración continua antes de aceptar un cambio.
+
+### Vite no revisa los tipos
+
+Una cosa sorprende al principio: **`npm run dev` no te avisa de los errores de tipos.** Vite solo *borra* los tipos y corre el JavaScript que queda, porque así es instantáneo. Los errores los ves en tu editor (VS Code entiende TypeScript sin instalar nada) y con `npm run tipos`, que es `tsc --noEmit`: revisa todo sin generar archivos.
+
+### Los archivos del proyecto
+
+El código está repartido en módulos, cada uno con un trabajo ([Organizar un proyecto](/modulos/organizar-un-proyecto)). Las flechas son los `import`:
+
+```
+src/
+  tipos.ts          Tarea, Tablero, Columna: la forma de los datos        ← todos lo importan
+  fechas.ts         cuántos días lleva una tarea, y las fechas en castellano
+  semilla.ts        los dos tableros de ejemplo (ya está hecho)
+  componentes/
+    chamba-tarea.ts <chamba-tarea>, la tarjeta de una tarea
+  vista.ts          dibuja las filas y el detalle                          ← tipos, fechas, chamba-tarea
+  tablero.ts        mover, marcar, agregar y deshacer: funciones puras    ← tipos
+  almacen.ts        IndexedDB
+  arrastre.ts       arrastrar con el mouse y mover con el teclado          ← tablero
+  sincronia.ts      BroadcastChannel, entre pestañas
+  archivo.ts        exportar e importar un .json                           ← tipos
+  main.ts           junta todo: lee, dibuja y escucha a la persona         ← todos
+public/
+  sw.js             el Service Worker (Vite lo copia tal cual)
+```
+
+La regla que ordena todo: **las funciones que deciden no tocan la pantalla.** `mover()` recibe un tablero y devuelve otro, sin mirar el DOM, así que Vitest la prueba en Node, sin navegador. La pantalla la dibuja `vista.ts`, y `main.ts` es el único que conecta una cosa con la otra. Por eso, desde el paso 4, cada paso tiene dos partes: su bloque en su archivo, y **unas líneas en `main.ts`** que lo enchufan.
+
+### Cambiar sin tocar
+
+Un tablero nunca se cambia: cada función hace una copia con **`structuredClone`** ([Copias](/objetos/copias)), cambia la copia y la devuelve ([Cambiar sin mutar](/colecciones/cambiar-sin-mutar)). Parece un gasto, pero da dos cosas: las funciones se prueban fácil (lo que entra no cambia), y **deshacer** es guardar los tableros de antes en una pila.
+
+## Antes de empezar
+
+1. **Necesitas Node 20.19 o más nuevo** (`node --version`).
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **En una terminal, en esa carpeta, corre `npm install`.** Baja Vite, TypeScript, Vitest y ESLint a `node_modules/`, y escribe `package-lock.json`, con las versiones exactas.
+4. **Corre `npm run dev`** y abre http://localhost:5173. Están las cuatro filas, vacías. Déjalo corriendo: cada vez que guardes, la página se actualiza sola.
+
+En `src/` están los archivos de arriba. Los que tienen pasos traen sus bloques vacíos, entre `// PASO n` y `// FIN PASO n`. Ya están hechos:
+
+- **`semilla.ts`**: los tableros de ejemplo. Sus fechas son relativas a hoy: la feria siempre es en 7 días.
+- **`estilos.css`** y **`index.html`**: las filas ya tienen su `data-columna`, y el panel, la franja de abajo y el diálogo de «Nueva tarea» ya están.
+- **Las pruebas**: `fechas.test.ts`, `tablero.test.ts` y `archivo.test.ts`. Al principio fallan. Cada una pasa cuando terminas su paso.
+- **`main.ts`**: por ahora solo importa los estilos y la tarjeta. Desde el paso 4, la guía te dice qué líneas agregarle.
+
+<Nota tipo="consejo">
+**En `inicial/`, `npm run tipos` da errores**: hay archivos que importan cosas que todavía no escribiste. Es normal, y se van yendo paso a paso. `npm run dev` funciona igual, porque Vite no revisa los tipos.
+</Nota>
+
+## El paso a paso
+
+### Parte A: los tipos y las pruebas
+
+<Paso n={1} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Los tipos del tablero, en **`src/tipos.ts`**.
+
+Un **tipo** describe la forma de un dato: qué campos tiene y de qué clase es cada uno ([TypeScript](/herramientas/typescript)). Cuando la app corre, no existe: Vite lo borra. Pero mientras escribes, el editor sabe qué tiene cada tarea, te completa los nombres y te avisa si te equivocas.
+
+- **`ColumnaId`** es una **unión de textos**: `'ideas' | 'hacer' | 'haciendo' | 'hecho'`. Una tarea con `columna: 'mañana'` es un error, antes de correr nada. Lo mismo con **`PersonaId`** y **`Etiqueta`**.
+- **`Item`**, **`Tarea`** y **`Tablero`** son `interface`. `persona: PersonaId | null` dice que puede no haber nadie, y TypeScript te obliga a revisarlo antes de usarla.
+- **`COLUMNAS`** sí existe al correr: es un arreglo. Con **`as const`**, TypeScript recuerda cada valor exacto (sabe que la tercera tiene `limite: 3`), y con **`satisfies readonly Columna[]`** revisa que cada elemento sea una `Columna`, sin perder ese detalle.
+
+<Comprueba>
+
+```
+npm run tipos
+```
+
+Los errores de `semilla.ts` («has no exported member Tablero») ya no están: ahora `tipos.ts` exporta los tipos que usa. Siguen los de los archivos que todavía no escribiste. En tu editor, pasa el mouse sobre `COLUMNAS`: dice `readonly [{ readonly id: "ideas"; … }]`, cada valor exacto.
+
+</Comprueba>
+
+<Pistas>
+
+- `export type` y `export interface` se importan con `import type { Tarea } from './tipos'`: así queda claro que no es código que corre (y Vite lo borra entero).
+- La diferencia entre `type` e `interface` casi no importa: `interface` es para objetos, y `type` sirve también para uniones como `ColumnaId`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Cuántos días lleva una tarea, en **`src/fechas.ts`**, y la primera prueba que pasa.
+
+**`diasDesde(desde, ahora)`** cuenta los días enteros entre dos momentos: `Math.floor` de la diferencia dividida por `DIA` (los milisegundos de un día), nunca menos de cero. **`tiempoDe(dias)`** da el color: verde hasta 2 días, ámbar de 3 a 5, rojo desde 6. **`cuantosDias(dias)`** lo escribe: «hoy», «1 día», «4 días».
+
+Fíjate en que **ninguna función lee el reloj**: todas reciben `ahora`. Una función que llama a `Date.now()` adentro da otro resultado cada vez que la pruebas. Esta da siempre lo mismo para lo mismo, y la prueba puede fijar «el sábado 6 de diciembre a las 10:42».
+
+Las fechas en castellano salen de **`Intl.DateTimeFormat('es', …)`**, con `timeZone: 'UTC'`: así `'2026-12-08'` es el 8 de diciembre en cualquier país (sin eso, en Lima sería el 7 a las 7 de la noche). **`faltan(iso, ahora)`** cuenta los días hasta una fecha, desde hoy, sin importar la hora.
+
+<Comprueba>
+
+```
+npm test
+```
+
+Vitest corre las pruebas de `src/*.test.ts`. Las de **`fechas.test.ts`** pasan (en verde). Las otras dos todavía fallan. Abre `fechas.test.ts`: cada `it('…')` es una prueba, y `expect(x).toBe(y)` es lo que tiene que dar. Con `npx vitest` (sin `run`) se quedan mirando y vuelven a correr cada vez que guardas.
+
+</Comprueba>
+
+<Pistas>
+
+- `fechaCorta` da «8 dic.», con punto: `replace('.', '')` se lo saca.
+- Para `faltan`, arma el día de hoy como texto con `hoyIso(ahora)` y resta las dos fechas a medianoche UTC: así no hay horas de por medio.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: el tablero en pantalla
+
+<Paso n={3} proyecto="30-kanban-offline" slug="kanban-offline">
+
+La tarjeta de una tarea, como un elemento propio: **`<chamba-tarea>`**, en **`src/componentes/chamba-tarea.ts`**.
+
+Un **Web Component** es una clase que extiende `HTMLElement` ([Web Components](/navegador/web-components)). `customElements.define('chamba-tarea', ChambaTarea)` le da un nombre (con guion, siempre), y desde ahí `<chamba-tarea>` funciona como cualquier etiqueta. Este no usa Shadow DOM, para que le lleguen los estilos de `estilos.css`.
+
+- **`connectedCallback()`** corre cuando la tarjeta entra en la página: le pone `tabIndex = 0` (se llega con Tab), `role="button"` y `draggable = true`.
+- **`mostrar(tarea, ahora)`** la dibuja. En **Hecho** es un chip de una línea. En **Haciendo**, la cabecera muestra los días con su color (la clase `verde`, `ambar` o `rojo`) y una barra que se llena. En las otras filas, la etiqueta. Abajo, el avance de la lista (`3/5`), el vencimiento («vence en 2 días», en ámbar si faltan 3 o menos) y la inicial de quien la hace.
+- **`aria-label`** dice todo en una frase: «CH-011: Probar la receta de anticuchos, lleva 4 días en Haciendo».
+
+Todo el texto entra con **`textContent`**, nunca con `innerHTML`: el título lo escribe alguien (o llega en un archivo importado, en el paso 12) y podría traer HTML. `crear(etiqueta, clase, texto)` te ahorra las tres líneas de siempre. Su tipo, `HTMLElementTagNameMap[K]`, hace que `crear('img')` devuelva un `HTMLImageElement`, con su `src`.
+
+<Comprueba>
+
+Todavía no se ve nada: nadie crea tarjetas. Pero el elemento ya existe. En la consola del navegador:
+
+```js
+const t = document.createElement('chamba-tarea');
+document.querySelector('[data-columna="ideas"] .ped').append(t);
+t.mostrar({ id: 'CH-099', titulo: 'Probar', columna: 'haciendo', etiqueta: 'Comida', persona: 'ana', foto: 'causa.jpg', lista: [], vence: null, movidaEn: Date.now() - 4 * 86400000 }, Date.now());
+```
+
+Aparece una tarjeta en Ideas, con la cabecera ámbar y «4 días».
+
+</Comprueba>
+
+<Pistas>
+
+- `#tarea` es un campo privado: solo la clase lo ve. El getter `tarea` deja leerlo desde afuera, pero no cambiarlo.
+- `this.replaceChildren()` sin nada borra lo de adentro: así `mostrar` se puede llamar varias veces.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Las filas del tablero, en **`src/vista.ts`**, y el arranque, en **`src/main.ts`**.
+
+**`pintarFilas(raiz, tablero, ahora, filtro)`** recorre `COLUMNAS`, busca cada fila de `index.html` por su `data-columna` y la llena con un `<chamba-tarea>` por tarea. La tarjeta se agrega a la página **antes** de llamar a `mostrar`: así `connectedCallback` ya corrió. Pone el número en `.cuenta`, y si la fila tiene límite y está llena, le pone la clase `llena` (que muestra «plancha llena»). Con un filtro, deja solo las tareas cuyo número, título o etiqueta lo contienen.
+
+**`pintarPestanas`** dibuja un botón por tablero, con `aria-current="true"` en el que está abierto, y **`resumen`** escribe «19 tareas · faltan 7 días» para la franja de abajo.
+
+En **`main.ts`** empieza el arranque: el estado (`tableros`, `actual`, `filtro`), una función **`pintar()`** que dibuja todo, y los dos primeros eventos, el clic en una pestaña y lo que se escribe en la búsqueda. Cada cambio de estado termina en `pintar()`: la pantalla siempre sale del estado, nunca al revés.
+
+<Comprueba>
+
+El tablero de la feria, con sus cuatro filas: Haciendo dice «plancha llena», la explanada de la Costa Verde late en rojo («6 días») y los anticuchos están en ámbar. Escribe «caus» en la búsqueda: queda solo el menú de causas. Cambia a «Mudanza de Rosa» y vuelve.
+
+</Comprueba>
+
+<Pistas>
+
+- `'limite' in col` revisa si la columna tiene límite, y TypeScript lo entiende: dentro del `&&`, ya sabe que `col.limite` es un número.
+- `toLocaleLowerCase('es')` y no `toLowerCase()`: con las letras del castellano dan lo mismo, pero es la costumbre correcta para texto de personas.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="30-kanban-offline" slug="kanban-offline">
+
+El detalle de una tarea, en **`src/vista.ts`**, y elegirla, en **`main.ts`**.
+
+**`pintarDetalle(panel, tablero, tarea, ahora)`** llena el panel de la derecha: la foto, el número, la etiqueta y la fila, el título, cuánto lleva en Haciendo (con su color), quién la hace, cuándo vence (`fechaLarga`: «martes 8 de diciembre») y su lista, con una casilla por línea. Abajo, los controles: un botón para pasarla a la fila siguiente («Mover a Hecho»), un selector «Mover a» con las cuatro filas y «Cerrar». Cada control lleva `data-accion`: `main.ts` los escucha todos juntos, desde el panel. Sin tarea elegida, el panel muestra el resumen del tablero.
+
+En **`main.ts`**: `seleccion` guarda el número de la tarea elegida, y **`elegir(id)`** la cambia (si eliges la misma, la suelta). Un clic en una tarjeta la elige, y también **Enter** con la tarjeta enfocada. Y como `pintar()` vuelve a crear todas las tarjetas, el foco se perdería cada vez: **`recordarFoco()`** anota qué tarjeta o qué control lo tenía, y al final de `pintar()` se le devuelve.
+
+<Comprueba>
+
+Elige los anticuchos: el panel dice «Lleva en Haciendo 4 días», en ámbar, con su lista de 5 (3 hechas). Con el teclado: Tab hasta una tarjeta y Enter. En una ventana angosta (o en el teléfono), el detalle sube desde abajo, y «Cerrar» lo baja. Los botones de mover todavía no hacen nada.
+
+</Comprueba>
+
+<Pistas>
+
+- Para que el borde verde muestre cuál está elegida, `pintar()` le agrega la clase `elegida` a esa tarjeta después de `pintarFilas`.
+- Un selector armado con un id que vino de afuera se escapa con `CSS.escape(id)`: un id con comillas rompería el `querySelector`.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: mover y guardar
+
+<Paso n={6} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Mover tareas sin tocar el tablero, en **`src/tablero.ts`**, y los botones del panel, en **`main.ts`**.
+
+**`mover(tablero, id, columna, posicion, ahora)`** hace una copia con `structuredClone`, saca la tarea de su lugar y la pone en la fila pedida, en la posición pedida (contando solo las de esa fila; una posición más grande la deja al final). El arreglo `tareas` es el orden: «antes de la tarea que hoy ocupa ese lugar, o después de la última de la fila». Si cambia de fila, `movidaEn` vuelve a `ahora`: sus días empiezan de cero. Y si Haciendo ya tiene 3, lanza un **`ErrorDeMovida`** con el motivo.
+
+**`marcar`** cambia una línea de la lista, **`agregar`** pone una tarea nueva al principio de Ideas con el número que sigue (`CH-024`), y **`posicionDe`** dice en qué lugar de su fila está una tarea.
+
+En **`main.ts`**:
+
+- **`avisar(texto)`** muestra un aviso abajo, unos segundos. Tiene `role="status"`, así que el lector de pantalla lo lee.
+- **`poner(nuevo)`** reemplaza el tablero y pinta. **`cambiar(nuevo)`** hace lo mismo, y en el paso 10 además lo anotará para deshacer.
+- **`moverTarea(id, columna, posicion)`** llama a `mover` y, si lanza un `ErrorDeMovida`, lo avisa. Devuelve si se movió. Es la función que usan el panel, el arrastre y el teclado.
+- El panel: «Mover a…» (el botón y el selector) y las casillas de la lista. Y el diálogo de **Nueva tarea**, que con `method="dialog"` se cierra solo al enviarlo.
+
+<Comprueba>
+
+Pasa el show de marinera de Ideas a Por hacer con el botón del panel. Intenta pasar una tarea más a Haciendo: aparece «Haciendo ya tiene 3 tareas: termina una antes de empezar otra». Marca una línea de la lista, y crea una tarea nueva: aparece primera en Ideas. Recarga la página: todo vuelve a como estaba (todavía no se guarda). Y `npm test`: las pruebas de `mover`, `marcar` y `agregar` pasan.
+
+</Comprueba>
+
+<Pistas>
+
+- `const [tarea] = nuevo.tareas.splice(desde, 1)` la saca y te la da. Busca la posición de destino **después** de sacarla: si no, al mover dentro de la misma fila te corres un lugar.
+- `class ErrorDeMovida extends Error {}` alcanza: en el `catch`, `error instanceof ErrorDeMovida` distingue un «no se puede» de un error de verdad, que se vuelve a lanzar.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Guardar en IndexedDB, en **`src/almacen.ts`**.
+
+**IndexedDB** es una base de datos dentro del navegador: guarda objetos enteros (no solo texto, como `localStorage`), mucho más, y sin trabar la página ([Guardar datos](/navegador/guardar-datos)). Lo que guarda queda en este equipo, con o sin internet.
+
+Es de antes de las promesas: cada pedido devuelve un `IDBRequest` que avisa con los eventos `success` y `error`. **`pedido(req)`** lo envuelve en una promesa, una vez, y desde ahí todo se usa con `await`. Es genérica, `pedido<T>(req: IDBRequest<T>): Promise<T>`: si el pedido trae un `Tablero[]`, la promesa también.
+
+- **`abrir()`** abre la base `chamba`. La primera vez (`upgradeneeded`) crea el almacén `tableros`, con `keyPath: 'id'`: la clave de cada tablero es su id. Guarda la promesa, para abrirla una sola vez.
+- **`leerTableros`**, **`leerTablero`** y **`guardarTablero`** van cada uno en su **transacción**: `readonly` para leer, `readwrite` para escribir. `put` crea o reemplaza.
+
+En **`main.ts`**, al arrancar: si hay tableros guardados, se usan (ordenados por fecha); si no, se guardan los de ejemplo. Y **`guardar(t)`**, al final de `poner()`, guarda cada cambio.
+
+<Comprueba>
+
+Mueve algo y recarga: sigue donde lo dejaste. En las herramientas del navegador, en **Aplicación** (Chrome) o **Almacenamiento** (Firefox), abre IndexedDB → `chamba` → `tableros`: están la feria y la mudanza, con sus tareas. Para empezar de cero, borra la base desde ahí.
+
+</Comprueba>
+
+<Pistas>
+
+- `await` arriba de todo, fuera de una función (`const guardados = await leerTableros()`), funciona en un módulo: la página espera a tener los datos antes de dibujar.
+- En `pintar()` no hace falta esperar a `guardar`: se dibuja ya y se guarda detrás. Por eso va con `void guardar(nuevo)`: dice «no espero esta promesa, a propósito».
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Arrastrar y soltar, en **`src/arrastre.ts`**.
+
+Las tarjetas ya son `draggable` (paso 3). **`activarArrastre(raiz, alMover)`** escucha los eventos del arrastre en la raíz, una sola vez: como las filas se vuelven a dibujar, escuchar en cada tarjeta obligaría a hacerlo de nuevo cada vez ([Arrastrar y soltar](/navegador/arrastrar-y-soltar)).
+
+- **`dragstart`**: busca la tarjeta con `closest`, guarda su id en `dataTransfer` y le pone la clase `arrastrada` (se ve más tenue).
+- **`dragover`**: llega muchas veces por segundo mientras pasa sobre una fila. `preventDefault()` dice «aquí se puede soltar» (sin eso, `drop` nunca llega). **`posicionEn`** calcula dónde caería: antes de la primera tarjeta cuyo centro está a la derecha del mouse. Una **raya** verde lo muestra.
+- **`drop`**: lee el id y llama a `alMover`. En `main.ts`, es `moverTarea`.
+- **`dragend`**: limpia la raya y la clase, se haya soltado o no.
+
+<Comprueba>
+
+Arrastra «Cotizar 40 mesas y sillas» a Ideas, entre dos tarjetas: la raya verde muestra dónde va a caer, y cae ahí. Ordena las tarjetas de una misma fila. Arrastra una a Haciendo: no entra, y el aviso dice por qué. Recarga: queda como lo dejaste.
+
+</Comprueba>
+
+<Pistas>
+
+- `e.dataTransfer` puede ser `null` para TypeScript: revísalo antes de usarlo (`if (!tarjeta || !e.dataTransfer) return`).
+- Al calcular la posición, no cuentes la tarjeta que estás arrastrando: si no, soltarla un lugar más allá la deja donde estaba.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Mover con el teclado, en **`src/arrastre.ts`**.
+
+Arrastrar no sirve sin mouse, ni con un lector de pantalla. La misma acción con el teclado ([Accesibilidad](/navegador/accesibilidad)):
+
+- Con la tarjeta enfocada, **Espacio** la toma (la clase `tomada` la levanta un poco).
+- **← y →** la mueven dentro de su fila; **↑ y ↓** la cambian de fila.
+- **Espacio** o **Enter** la sueltan. **Escape** la devuelve a donde estaba al tomarla.
+
+Cada movimiento llama a `alMover`, igual que el mouse, y el foco sigue a la tarjeta, que ahora es otra (el tablero se volvió a dibujar). Cada cosa se anuncia con **`anunciar(texto)`**: en `main.ts` escribe en `#voz`, un párrafo invisible con `aria-live="assertive"` que el lector de pantalla lee apenas cambia: «Por hacer, lugar 2 de 5».
+
+Si el foco se va a otra parte (`focusout`), la tarjeta se suelta donde está.
+
+<Comprueba>
+
+Tab hasta el panetón (en Ideas), Espacio, ↓ y Espacio: quedó en Por hacer. Con ← y → cambia de lugar dentro de la fila. Prueba Escape después de moverla: vuelve. Con el lector de pantalla del sistema prendido (Narrador en Windows, VoiceOver en macOS), escucha cada movimiento.
+
+</Comprueba>
+
+<Pistas>
+
+- `e.preventDefault()` con Espacio y las flechas: si no, la página se desplaza mientras mueves.
+- Lo que pasa con Enter cuando la tarjeta está tomada lo decide este paso: el `keydown` del paso 5 mira la clase `tomada` y no la elige.
+
+</Pistas>
+
+</Paso>
+
+### Parte D: como una app de verdad
+
+<Paso n={10} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Deshacer, en **`src/tablero.ts`**.
+
+Como cada cambio devuelve un tablero nuevo y deja el de antes intacto, deshacer es **guardar los de antes**. **`Historial`** tiene dos pilas, `#atras` y `#adelante`:
+
+- **`hacer(antes)`** apila el tablero de antes de un cambio (hasta 50: el más viejo se cae) y vacía `#adelante`. Un cambio nuevo borra lo que se podía rehacer, como en cualquier editor.
+- **`deshacer(actual)`** saca el último de `#atras`, apila el actual en `#adelante` y lo devuelve. **`rehacer`**, al revés. Sin nada para sacar, devuelven `null`.
+- **`puedeDeshacer`** y **`puedeRehacer`** son getters: `main.ts` los usa para prender y apagar los botones.
+
+En **`main.ts`**, `cambiar()` llama a `historial.hacer(tablero())` antes de poner el nuevo: por eso el paso 6 separó `cambiar` de `poner`. Deshacer usa `poner`, que no anota. **Ctrl+Z** deshace y **Ctrl+Shift+Z** rehace, salvo que estés escribiendo en un campo: ahí son del navegador, y deshacen lo que escribiste.
+
+<Comprueba>
+
+Mueve tres tareas y aprieta Ctrl+Z tres veces: vuelven una por una. Ctrl+Shift+Z las mueve de nuevo. Los botones de arriba se apagan cuando no hay nada que deshacer o rehacer. Y `npm test`: las pruebas de `Historial` pasan.
+
+</Comprueba>
+
+<Pistas>
+
+- El historial es de un tablero: al cambiar de pestaña, se vacía (`historial.vaciar()`). Si no, Ctrl+Z en la mudanza te traería de vuelta la feria.
+- `#maximo` es `readonly`: se fija en el constructor y no cambia más.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={11} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Sincronizar las pestañas, en **`src/sincronia.ts`**.
+
+Abre Chamba en dos pestañas y mueve algo en una: la otra no se entera, y si cambias algo en ella, pisa lo de la primera. **`BroadcastChannel`** es un canal con nombre: todas las pestañas del mismo sitio que abren `'chamba'` reciben lo que cualquiera publica, menos la que lo publicó ([Web Workers y mensajería](/navegador/web-workers)).
+
+No se manda el tablero entero: solo **el aviso** de que cambió, con su id (**`avisarCambio`**). La otra pestaña, en **`alCambiarEnOtra`**, lo vuelve a leer de IndexedDB, que es la única fuente de verdad. Así nunca hay dos versiones dando vueltas. El aviso es un objeto con su tipo, `{ tipo: 'cambio', tablero }`, y `satisfies Aviso` revisa que tenga la forma que espera quien lo recibe.
+
+En **`main.ts`**, `guardar` avisa después de guardar (no antes: si no, la otra pestaña leería lo viejo), y al llegar un aviso se reemplaza ese tablero y se pinta. Si es el que está abierto, su historial se vacía: deshacer algo que no hiciste tú confundiría.
+
+<Comprueba>
+
+Abre http://localhost:5173 en dos ventanas, una al lado de la otra. Mueve una tarea en una: la otra la mueve sola, al instante. Crea una tarea, marca una línea de la lista: lo mismo.
+
+</Comprueba>
+
+<Pistas>
+
+- `MessageEvent<Aviso>` le dice a TypeScript qué trae `e.data`. Igual revisa `e.data?.tipo`: otra versión de la app (abierta en otra pestaña desde antes) podría mandar otra cosa.
+- El canal se puede cerrar con `canal.close()`. Aquí no hace falta: vive lo que vive la página.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={12} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Exportar e importar, en **`src/archivo.ts`**.
+
+Los datos viven en un equipo. Para pasarlos a otro, o tener una copia, **`exportar(tablero)`** arma un `Blob` con el JSON y lo descarga con un enlace temporal ([Archivos](/navegador/archivos)). **`nombreDeArchivo`** le pone un nombre limpio: «chamba-feria-sabores-de-barranco.json», sin tildes (`normalize('NFD')` separa la letra de su tilde, y `\p{Diacritic}` borra las tildes).
+
+Importar es lo delicado: **el archivo viene de afuera**. `JSON.parse` devuelve `any`, que TypeScript deja usar como sea; por eso se guarda en una variable `unknown`, que no deja usar nada sin revisar antes ([TypeScript: los datos de afuera](/herramientas/typescript)). **`revisarTablero(x)`** mira campo por campo: que las columnas, las etiquetas y las personas sean de las que existen, que las fechas tengan forma de fecha, que la foto sea un nombre de archivo simple (`../../secreto.jpg` no), que no haya dos tareas con el mismo número. Es una **función de aserción**, `asserts x is Tablero`: si vuelve sin lanzar un error, desde ahí TypeScript trata `x` como un `Tablero`. Si algo no calza, el `ErrorDeArchivo` dice qué: «la tarea 3 está en una columna que no existe».
+
+En **`main.ts`**, el botón de exportar y el de importar (un `<input type="file">` escondido dentro de un `<label>`). Un tablero con un id que ya existe entra **como copia**: importar nunca pisa lo que tienes.
+
+<Comprueba>
+
+Exporta la feria (la flecha hacia abajo, arriba) y abre el archivo: es el tablero en JSON. Cambia el nombre adentro del archivo, guárdalo e impórtalo (la flecha hacia arriba): aparece una pestaña nueva, con «(copia)». Borra una llave en el archivo e impórtalo: el aviso dice que no es JSON. Y `npm test`: todo en verde.
+
+</Comprueba>
+
+<Pistas>
+
+- `input.value = ''` después de leer el archivo: si no, elegir el mismo archivo otra vez no dispara `change`.
+- `URL.revokeObjectURL(url)` libera el Blob, pero no enseguida: el navegador todavía lo está descargando.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={13} proyecto="30-kanban-offline" slug="kanban-offline">
+
+Que funcione sin conexión, en **`public/sw.js`**, y que se pueda instalar.
+
+El **Service Worker** es un script que se mete entre la página y la red: cada pedido pasa por él, y puede contestarlo desde una caché ([Service Workers](/navegador/service-workers)). Va en `public/` y en JavaScript: Vite copia esa carpeta tal cual, así que se llama `sw.js` también después de armar.
+
+- **`install`**: guarda en la caché la página, el manifiesto y las fotos. Lo que arma Vite tiene un nombre con huella (`index-iWjGasww.js`), distinto en cada armado, así que no se puede escribir de antemano: se guarda la primera vez que se pide.
+- **`activate`**: borra las cachés de versiones viejas. Para publicar un cambio en el Service Worker, sube `VERSION`.
+- **`fetch`**: la página (`request.mode === 'navigate'`) va **primero a la red**, para tener siempre la última, y sin conexión sale de la caché. Lo demás sale **primero de la caché**: un archivo con huella nunca cambia (si cambia, tiene otro nombre).
+
+En **`main.ts`**: el registro, **solo en la versión armada** (`import.meta.env.PROD`). En `npm run dev`, la caché te mostraría código viejo. Y la franja de abajo: «En línea» o «Sin conexión», con los eventos `online` y `offline`, y cuántos cambios hiciste desde que se cortó (`guardar` los cuenta).
+
+El **manifiesto** (`public/manifest.webmanifest`, ya hecho) le dice al navegador cómo se llama la app, sus colores y sus íconos. Con eso y un Service Worker, el navegador ofrece **instalarla**: queda con su ícono, y abre en su propia ventana.
+
+<Comprueba>
+
+```
+npm run build
+npm run preview
+```
+
+Abre http://localhost:4173, recarga una vez, y en las herramientas del navegador, en **Red**, elige **Sin conexión**. Recarga: la app abre igual, con tus tableros, y la franja dice «Sin conexión». Mueve algo: «1 cambio desde que se cortó». Vuelve a conectar. En **Aplicación → Service Workers** está `sw.js`, activo. En la barra de direcciones, el ícono de instalar.
+
+</Comprueba>
+
+<Pistas>
+
+- `self.skipWaiting()` y `self.clients.claim()` hacen que la versión nueva tome el control enseguida, sin esperar a que cierres todas las pestañas.
+- `respuesta.clone()` antes de guardarla: una respuesta se lee una sola vez, y la necesitan la caché y la página.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A trabajar con las herramientas de un equipo: **Vite** para desarrollar y armar, **TypeScript** para que el editor te avise, **Vitest** para las pruebas y **ESLint** para revisar.
+- A escribir **tipos**: uniones de textos, `interface`, `as const` con `satisfies`, genéricos, `unknown` y funciones de aserción para los datos de afuera.
+- A ordenar un proyecto en **módulos**, con funciones puras que se prueban solas y un `main.ts` que junta todo.
+- A crear un elemento propio con un **Web Component**.
+- A **arrastrar y soltar**, y a ofrecer lo mismo con el **teclado**, anunciado para lectores de pantalla.
+- A guardar en **IndexedDB** con promesas.
+- A **deshacer** guardando estados en vez de cambiarlos.
+- A mantener dos pestañas al día con **BroadcastChannel**.
+- A **exportar e importar** un archivo, revisando lo que llega.
+- A que una app funcione **sin conexión** y se pueda **instalar**, con un Service Worker y un manifiesto.
+
+## Llévalo más lejos
+
+Ideas para seguir sin guía:
+
+- **Editar una tarea:** un botón «Editar» en el panel que abra el diálogo con los datos de la tarea. Con `cambiar`, deshacer funciona solo.
+- **Publicarla:** sube `dist/` a Cloudflare Pages o Netlify. Es una carpeta de archivos: no necesita servidor.
+- **Integración continua:** un GitHub Action que corra `npm run revisar` en cada cambio, y no deje aceptarlo si algo falla.
+- **Sincronizar entre equipos:** un servidor con WebSocket (como el del proyecto 26) que reciba los cambios y los reparta. Lo difícil es qué hacer cuando dos personas cambian lo mismo sin conexión.

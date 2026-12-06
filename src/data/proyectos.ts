@@ -137,7 +137,7 @@ export const proyectos: Proyecto[] = [
     temas: ['CLI', 'Streams', 'worker_threads'] },
 
   // ── Proyecto final ──
-  { numero: 30, slug: 'kanban-offline', titulo: 'Kanban offline', nivel: 'final', tamano: 'final',
+  { numero: 30, slug: 'kanban-offline', titulo: 'Kanban offline', nivel: 'final', tamano: 'final', publicado: true,
     resumen: 'Un tablero de tareas instalable que funciona sin conexión, armado con las herramientas de un equipo de verdad.',
     temas: ['Vite', 'TypeScript', 'Vitest', 'ESLint', 'IndexedDB', 'Service Worker'] },
 ];

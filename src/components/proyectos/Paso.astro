@@ -2,7 +2,7 @@
 // Un paso de la guía de un proyecto. El título y la solución salen del app.js final
 // (bloque «// PASO n»; en un proyecto con servidor, algunos pasos están en servidor.js); la explicación, la comprobación y las pistas van como hijos, en el MDX.
 import { join } from 'node:path';
-import { paso, pasosDelProyecto } from '../../lib/pasos-proyecto.mjs';
+import { cambiosEn, paso, pasosDelProyecto } from '../../lib/pasos-proyecto.mjs';
 import CodigoPaso from './CodigoPaso.astro';
 
 interface Props {
@@ -14,13 +14,16 @@ interface Props {
 }
 const { n, proyecto, slug } = Astro.props;
 const dirFinal = join(process.cwd(), 'proyectos', proyecto, 'final');
-const delPaso = (await pasosDelProyecto(dirFinal)).de(n);
+const todos = await pasosDelProyecto(dirFinal);
+const delPaso = todos.de(n);
 if (!delPaso) throw new Error(`Proyecto ${proyecto}: no existe el PASO ${n}`);
 const { archivo, an } = delPaso;
 const datos = paso(an, n);
 const titulo = datos.titulo.charAt(0).toUpperCase() + datos.titulo.slice(1);
 const id = `proyecto/${slug}/paso-${n}`;
 const lineasCodigo = datos.codigo.split('\n').map((texto) => ({ texto }));
+// Lo que el paso agrega en otros archivos (en un proyecto con Vite, las líneas de main.ts que lo conectan)
+const enOtros = datos.arreglar ? [] : todos.archivos.filter((x) => x !== delPaso).flatMap((x) => cambiosEn(x.an, n).map((c) => ({ ...c, archivo: x.archivo })));
 ---
 <section class="paso" id={`paso-${n}`} data-paso={id} aria-labelledby={`paso-${n}-t`}>
   <header class="cabeza">
@@ -74,6 +77,16 @@ const lineasCodigo = datos.codigo.split('\n').map((texto) => ({ texto }));
               : <>Y en <code>{c.donde}</code>, que escribiste en el paso {c.paso}, agrega las líneas marcadas:</>}
           </p>
           <CodigoPaso lineas={c.lineas} marcar={!c.lineas.every((l) => l.nueva)} copiar={false} archivo={archivo} />
+        </>
+      ))}
+      {enOtros.map((c) => (
+        <>
+          <p>
+            {c.donde === 'el arranque'
+              ? <>Y en <code>{c.archivo}</code>{c.lineas.every((l) => l.nueva) ? ', al final, escribe:' : ', agrega las líneas marcadas:'}</>
+              : <>Y en <code>{c.archivo}</code>, en <code>{c.donde}</code>, agrega las líneas marcadas:</>}
+          </p>
+          <CodigoPaso lineas={c.lineas} marcar={!c.lineas.every((l) => l.nueva)} copiar={false} archivo={c.archivo} />
         </>
       ))}
         </>

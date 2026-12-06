@@ -7,13 +7,13 @@
 // Sin carpeta, trabaja con todos los proyectos que tengan final/index.html y pruebas.mjs.
 // «verificar» necesita Playwright: npm i -D playwright (o PLAYWRIGHT=<ruta al paquete>).
 
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync, rmSync, cpSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync, rmSync, cpSync, mkdtempSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { analizar, archivoEnPaso, pasosDelProyecto } from '../src/lib/pasos-proyecto.mjs';
 
 const RAIZ = join(import.meta.dirname, '..');
@@ -21,8 +21,12 @@ const PROYECTOS = join(RAIZ, 'proyectos');
 
 const slugDe = (carpeta) => carpeta.replace(/^\d+-/, '');
 
-// Lo que deja un proyecto al correrlo: la base de datos (26, 28), el sitio armado y su caché (29)
-const SOBRA = /\.db(-wal|-shm)?$|(^|[\\/])(sitio|node_modules)([\\/]|$)|\.tinta\.json$/;
+// Lo que deja un proyecto al correrlo: la base de datos (26, 28), el sitio armado y su caché (29),
+// y lo que arma Vite (30: dist/ se sube al repo para la demo, pero no va en los zips ni en inicial/)
+const SOBRA = /\.db(-wal|-shm)?$|(^|[\\/])(sitio|node_modules|dist)([\\/]|$)|\.tinta\.json$/;
+
+/** ¿Se arma con Vite? Entonces cada paso se arma (vite build) antes de probarlo, y la página es la de dist/ */
+const esVite = (dirFinal) => existsSync(join(dirFinal, 'vite.config.ts'));
 
 /** ¿Es un comando para la terminal (su package.json tiene «bin»)? No tiene página: sus pruebas son todas en Node */
 const esComando = (dirFinal) => existsSync(join(dirFinal, 'package.json')) && Boolean(JSON.parse(readFileSync(join(dirFinal, 'package.json'), 'utf8')).bin);
@@ -73,7 +77,16 @@ const ABRIR_CLI = `Este proyecto es un comando para la terminal, hecho con Node 
 más nuevo. Desde esta carpeta, en una terminal, corre \`node tinta.js --ayuda\`. Cuando el paso 6 esté hecho,
 \`npm run build\` arma el sitio en sitio/, y desde el paso 11, \`npm run servir\` lo muestra en http://localhost:4000.`;
 
-const ABRIR_SERVIDOR = `Este proyecto es un servidor hecho con Node, sin librerías: necesitas Node 22.13 o más nuevo. Desde
+const ABRIR_VITE = `Este proyecto se arma con Vite y está escrito en TypeScript: necesitas Node 20.19 o más nuevo.
+Desde esta carpeta, en una terminal, corre \`npm install\` (una sola vez) y después:
+
+- \`npm run dev\`: abre la app en http://localhost:5173 y la recarga cada vez que guardas.
+- \`npm test\`: corre las pruebas de Vitest (los archivos \`.test.ts\`, que ya están hechos).
+- \`npm run revisar\`: revisa los tipos (tsc) y el estilo (ESLint), y corre las pruebas.
+- \`npm run build\` y \`npm run preview\`: arman la versión final en \`dist/\` y la muestran. Ahí funciona
+  el Service Worker: puedes probar la app sin conexión e instalarla.`;
+
+const ABRIR_SERVIDOR =`Este proyecto es un servidor hecho con Node, sin librerías: necesitas Node 22.13 o más nuevo. Desde
 esta carpeta, en una terminal, corre \`npm run dev\` (es \`node --watch --env-file=.env servidor.js\`) y abre
 http://localhost:3000. La clave para entrar al panel está en el archivo \`.env\`.`;
 
@@ -87,14 +100,15 @@ const LEEME_INICIAL = (titulo, slug, carpeta, lista, modulos) => {
   const nombres = new Intl.ListFormat('es').format(lista.map((a) => `\`${a}\``));
   return `# ${titulo}: el punto de partida
 
-${modulos === 'cli' ? 'Las plantillas, los estilos y los posts ya están hechos' : 'El HTML y el CSS ya están hechos'}. Tú escribes el JavaScript en ${nombres}, paso a paso,
+${modulos === 'cli' ? 'Las plantillas, los estilos y los posts ya están hechos' : modulos === 'vite' ? 'El HTML, el CSS, los datos de ejemplo y las pruebas ya están hechos' : 'El HTML y el CSS ya están hechos'}. Tú escribes el ${modulos === 'vite' ? 'código' : 'JavaScript'} en ${nombres}, paso a paso,
 siguiendo la guía: https://domina-js.pages.dev/proyectos/${slug}
 
 ${modulos === 'servidor' || modulos === 'cli' ? `Así queda cuando lo terminas: la carpeta \`final/\` del proyecto terminado. No tiene demo en línea, porque\nes ${modulos === 'cli' ? 'un comando' : 'un servidor'}: corre en tu computadora.` : `Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/final/`}
 
-Cada paso tiene su lugar en ${lista.length > 1 ? 'su archivo' : nombres}, entre \`// PASO n\` y \`// FIN PASO n\`.
+Cada paso tiene su lugar en ${lista.length > 1 ? 'su archivo' : nombres}, entre \`// PASO n\` y \`// FIN PASO n\`.${modulos === 'vite' ? `
+Además, desde el paso 4, cada paso agrega unas líneas en \`src/main.ts\`, que junta todo: la guía te dice cuáles.` : ''}
 
-${modulos === 'cli' ? ABRIR_CLI : modulos === 'servidor' ? ABRIR_SERVIDOR : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'vite' ? ABRIR_VITE : modulos === 'cli' ? ABRIR_CLI : modulos === 'servidor' ? ABRIR_SERVIDOR : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 };
 
@@ -123,7 +137,7 @@ const usaOpfs = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /navigator
 /** ¿El app.js conecta pestañas con WebRTC? Con file:// no lee los ejemplos con fetch, y Safari no comparte BroadcastChannel */
 const usaWebrtc = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /new RTCPeerConnection\(/.test(readFileSync(join(dirFinal, 'app.js'), 'utf8'));
 /** ¿Hay que servirla por http? Con un servidor propio (servidor.js, que corre con Node), con módulos, con un Service Worker (sw.js), con un Web Worker, con OPFS o con WebRTC: ninguno anda bien con file:// */
-const necesitaServidor = (dirFinal) => (esComando(dirFinal) ? 'cli' : existsSync(join(dirFinal, 'servidor.js')) ? (existsSync(join(dirFinal, 'publico')) ? 'servidor' : 'node') : usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : usaOpfs(dirFinal) ? 'opfs' : usaWebrtc(dirFinal) ? 'webrtc' : null);
+const necesitaServidor = (dirFinal) => (esVite(dirFinal) ? 'vite' : esComando(dirFinal) ? 'cli' : existsSync(join(dirFinal, 'servidor.js')) ? (existsSync(join(dirFinal, 'publico')) ? 'servidor' : 'node') : usaModulos(dirFinal) ? 'modulos' : existsSync(join(dirFinal, 'sw.js')) ? 'sw' : usaWorker(dirFinal) ? 'worker' : usaOpfs(dirFinal) ? 'opfs' : usaWebrtc(dirFinal) ? 'webrtc' : null);
 
 async function inicial(carpeta) {
   const base = join(PROYECTOS, carpeta);
@@ -177,6 +191,13 @@ async function verificar(carpeta, pw) {
     const dir = join(tmp, `paso-${k}`);
     cpSync(join(base, 'final'), dir, { recursive: true, filter: (o) => !SOBRA.test(o) });
     for (const { archivo, an } of dePasos) writeFileSync(join(dir, archivo), archivoEnPaso(an, k));
+    // Con Vite, el paso se arma (con las dependencias de final/, enlazadas) y se prueba lo armado
+    const vite = modulos === 'vite';
+    if (vite) {
+      symlinkSync(join(base, 'final', 'node_modules'), join(dir, 'node_modules'), 'junction');
+      const armado = spawnSync(process.execPath, [join(dir, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'error'], { cwd: dir, encoding: 'utf8' });
+      if (armado.status !== 0) fallas.push(`después del PASO ${k}, vite build falla: ${(armado.stderr || armado.stdout).trim().split('\n').slice(0, 3).join(' / ')}`);
+    }
     // Un contexto nuevo por paso: así lo que guarda un paso (localStorage) no le llega al siguiente
     const contexto = await navegador.newContext();
     const pagina = await contexto.newPage();
@@ -184,14 +205,16 @@ async function verificar(carpeta, pw) {
     pagina.on('pageerror', (e) => errores.push(e.message));
     // Con módulos, la página se sirve por http: con file:// el navegador no carga import ni export
     const comando = modulos === 'cli';
-    const servidor = modulos && !comando ? await servir(dir) : null;
+    const servidor = modulos && !comando ? await servir(vite ? join(dir, 'dist') : dir) : null;
     if (!comando) {
       await pagina.goto(servidor ? `http://127.0.0.1:${servidor.address().port}/index.html` : pathToFileURL(join(dir, 'index.html')).href);
       await pagina.waitForTimeout(modulos ? 400 : 150);
     }
     if (errores.length) fallas.push(`después del PASO ${k}, la página da errores: ${errores.join(' | ')}`);
     // El servidor del proyecto, con Node, si alguna prueba lo usa (antes de escribirlo, no contesta)
-    const node = comando ? { base: null, listo: true, errores: () => [], cerrar: async () => {} } : conNode ? await correrNode(dir) : null;
+    // Con Vite, las pruebas de Node reciben la dirección de lo armado (para abrir otra pestaña, o cortar la red)
+    const sinServidor = (base) => ({ base, listo: true, errores: () => [], cerrar: async () => {} });
+    const node = comando ? sinServidor(null) : vite ? sinServidor(`http://127.0.0.1:${servidor.address().port}`) : conNode ? await correrNode(dir) : null;
     let paginaNode = null;
     // Las pruebas de los pasos hechos pasan; la del paso siguiente todavía no
     for (const prueba of pruebas.filter((p) => p.paso <= k + 1)) {
@@ -215,6 +238,8 @@ async function verificar(carpeta, pw) {
     await contexto.close();
     servidor?.close();
     await node?.cerrar();
+    // El enlace se quita antes de borrar la carpeta: borrarla no debe tocar el node_modules de final/
+    if (vite) unlinkSync(join(dir, 'node_modules'));
   }
   await navegador.close();
   rmSync(tmp, { recursive: true, force: true });

@@ -24,7 +24,7 @@ const INICIO = /^\/\/ PASO (\d+): (.*)$/;
 const FIN = /^\/\/ FIN PASO (\d+)\s*$/;
 const ARRANQUE = /^\/\/ ARRANQUE \(desde el PASO (\d+)\)/;
 const ETIQUETA = /\s*\/\/ PASO (\d+)\s*$/;
-const FUNCION = /^(?:async\s+)?function\s*\*?\s*([\w$]+)\s*\(/;
+const FUNCION = /^(?:export\s+)?(?:async\s+)?function\s*\*?\s*([\w$]+)\s*(?:<[^>]*>)?\s*\(/;
 const MODO = /^\/\/ MODO: arreglar\s*$/;
 const ANTES = /^(\s*)\/\/ ANTES DEL PASO (\d+): (.*)$/;
 
@@ -199,11 +199,24 @@ export function paso(an, n) {
   const b = an.bloques.find((x) => x.n === n);
   if (!b) throw new Error(`No existe el PASO ${n}`);
   if (an.arreglar) return { n, titulo: b.titulo, explicacion: [], codigo: '', cambios: cambiosArreglo(an, n), arreglar: true };
-  const codigo = b.lineas.filter((l) => l.paso <= n).map((l) => l.texto).join('\n');
-  const cambios = [];
+  return {
+    n,
+    titulo: b.titulo,
+    explicacion: b.explicacion.map((t) => t.replace(/^\/\/ ?/, '')),
+    codigo: b.lineas.filter((l) => l.paso <= n).map((l) => l.texto).join('\n'),
+    cambios: cambiosEn(an, n),
+  };
+}
 
+/**
+ * El código que ya existía y crece en el paso n: cada cambio muestra la función (o el arranque)
+ * tal como queda, con las líneas nuevas marcadas. Sirve también para un archivo que no tiene el
+ * bloque n pero sí líneas que se agregan en ese paso (el main.ts de un proyecto con varios archivos).
+ */
+export function cambiosEn(an, n) {
+  const cambios = [];
   for (const otro of an.bloques) {
-    if (otro.n === n || otro.n > n) continue;
+    if (otro.n >= n) continue;
     const visibles = otro.lineas.filter((l) => l.paso <= n);
     const vistos = new Set();
     visibles.forEach((l, i) => {
@@ -232,20 +245,12 @@ export function paso(an, n) {
     const ahora = an.arranque.lineas.filter((l) => l.paso <= n);
     if (ahora.some((l) => l.paso === n)) {
       const textos = desangrar(ahora.map((l) => l.texto));
-      cambios.push({
-        donde: 'el arranque',
-        lineas: ahora.map((l, i) => ({ texto: textos[i], nueva: l.paso === n })),
-      });
+      const lineas = ahora.map((l, i) => ({ texto: textos[i], nueva: l.paso === n }));
+      // Un arranque largo (el main.ts que junta todo) se muestra recortado alrededor de lo nuevo
+      cambios.push({ donde: 'el arranque', lineas: lineas.every((l) => l.nueva) ? lineas : recortar(lineas) });
     }
   }
-
-  return {
-    n,
-    titulo: b.titulo,
-    explicacion: b.explicacion.map((t) => t.replace(/^\/\/ ?/, '')),
-    codigo,
-    cambios,
-  };
+  return cambios;
 }
 
 /**
@@ -258,7 +263,8 @@ export async function archivoDePasos(dirFinal) {
 
 /**
  * Todos los archivos con pasos de final/, empezando por el que tiene el PASO 1. Casi siempre es uno
- * solo; un proyecto con servidor reparte sus pasos entre app.js (el navegador) y servidor.js (Node).
+ * solo; un proyecto con servidor reparte sus pasos entre app.js (el navegador) y servidor.js (Node),
+ * y uno con Vite, entre varios .ts de src/ (más el main.ts, que solo tiene el arranque).
  */
 export async function archivosDePasos(dirFinal) {
   const { readdirSync, readFileSync } = await import('node:fs');
@@ -266,9 +272,10 @@ export async function archivosDePasos(dirFinal) {
   // También en subcarpetas (publico/app.js, cuando el servidor solo entrega esa carpeta), con «/» siempre
   const candidatos = readdirSync(dirFinal, { recursive: true })
     .map((n) => n.replaceAll('\\', '/'))
-    .filter((n) => n.endsWith('.js') && !n.includes('node_modules/'))
+    .filter((n) => /\.(js|ts)$/.test(n) && !/\.(test|config)\.ts$|\.d\.ts$/.test(n) && !/(^|\/)(node_modules|dist)\//.test(n))
     .sort((a, b) => (a === 'app.js' ? -1 : b === 'app.js' ? 1 : a.localeCompare(b)));
-  const con = candidatos.filter((n) => /^\/\/ PASO \d+:/m.test(readFileSync(join(dirFinal, n), 'utf8')));
+  // Con un bloque de algún paso, o con un arranque que crece paso a paso (el main.ts de un proyecto con Vite)
+  const con = candidatos.filter((n) => /^\/\/ (PASO \d+:|ARRANQUE \(desde el PASO)/m.test(readFileSync(join(dirFinal, n), 'utf8')));
   const primero = con.find((n) => /^\/\/ PASO 1:/m.test(readFileSync(join(dirFinal, n), 'utf8')));
   return primero ? [primero, ...con.filter((n) => n !== primero)] : con;
 }
