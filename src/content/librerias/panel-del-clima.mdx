@@ -1,0 +1,367 @@
+---
+slug: panel-del-clima
+carpeta: librerias/05-panel-del-clima
+horas: 5
+intro: '<b>¿Llevo paraguas?</b> El panel le pide a Open-Meteo el pronóstico de lluvia de la semana para dos ciudades y lo dibuja con <b>Chart.js</b>: la probabilidad en barras y los milímetros en una línea. El pedido se hace de dos maneras, con <b>fetch</b> y con <b>axios</b>, para ver qué agrega la librería. Y se pueden ensayar errores, para ver cómo falla cada una. <b>El HTML, el CSS, las ciudades y las pruebas ya están hechos</b>: tú escribes el código en 10 pasos.'
+lecciones: [herramientas/npm, herramientas/vite, herramientas/typescript, herramientas/testing, navegador/fetch, asincronia/abortcontroller, asincronia/combinadores, control-de-flujo/errores-y-excepciones, navegador/canvas-y-svg]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+import Oficial from '../../components/Oficial.astro';
+
+## Lo nuevo de este proyecto
+
+### fetch ya viene. ¿Para qué axios?
+
+En [fetch](/navegador/fetch) viste que el navegador ya sabe pedir cosas a un servidor. **axios** es una librería que hace lo mismo, y es de las más bajadas de npm. Si fetch alcanza, ¿por qué tanta gente la usa? Este proyecto pide el mismo pronóstico **de las dos maneras**, para que lo veas con tus ojos:
+
+```ts
+// con fetch
+const res = await fetch(`${API}/forecast?${new URLSearchParams(params)}`);
+if (!res.ok) throw new Error(`${res.status}`); // un 400 no es un error para fetch: hay que revisarlo
+const datos = await res.json();                // y el cuerpo llega en otra espera
+
+// con axios
+const { data } = await clima.get('/forecast', { params }); // ya es JSON, y un 400 ya es un error
+```
+
+Cuando todo anda bien, la diferencia es poca. Se nota **cuando algo falla**: un 400, un servidor que no contesta, un pedido que hay que cancelar. Por eso el panel te deja ensayar errores.
+
+### Gráficos sin dibujar a mano
+
+En [Canvas y SVG](/navegador/canvas-y-svg) viste que un `<canvas>` es una imagen que pintas con código: cada barra, cada línea y cada número. **Chart.js** lo hace por ti. Le das los datos y el tipo de gráfico, y dibuja los ejes, las etiquetas, el tooltip al pasar el mouse y la animación:
+
+```ts
+new Chart(lienzo, {
+  type: 'bar',
+  data: { labels: ['Lun 7', 'Mar 8'], datasets: [{ label: 'Probabilidad', data: [100, 51] }] },
+});
+```
+
+### Los datos: Open-Meteo
+
+**Open-Meteo** es un servicio del clima abierto: no pide clave ni cuenta, y deja que cualquier página le pida datos (permite CORS). Se le pregunta con la latitud y la longitud de la ciudad, y contesta JSON. Sus datos tienen licencia CC BY 4.0: se pueden usar diciendo de dónde salen, como hace el pie del panel.
+
+<Oficial enlaces={[{ nombre: 'axios', url: 'https://axios-http.com/docs/intro' }, { nombre: 'Chart.js', url: 'https://www.chartjs.org/docs/latest/' }, { nombre: 'Open-Meteo', url: 'https://open-meteo.com/en/docs' }]} />
+
+### Los archivos del proyecto
+
+```
+src/
+  ciudades.ts    las 9 ciudades, ya escritas (nombre, país, latitud y longitud)
+  clima.ts       la pregunta, los días y «¿llevo paraguas?»; lo que eliges, guardado
+  api.ts         pedir con fetch, pedir con axios, el error propio y los turnos   ← clima
+  graficos.ts    Chart.js: un gráfico de barras y línea, con dos ejes             ← clima
+  vista.ts       la respuesta, los días, la lluvia, cómo se pidió y los avisos    ← clima, api
+  main.ts        junta todo y decide qué pasa con cada cambio                     ← todos
+```
+
+Como en los proyectos anteriores, **lo que decide no toca la pantalla**. `clima.ts` no sabe nada de la red: recibe datos y devuelve datos. `api.ts` sí usa la red, pero sus pruebas **no**: cambian `fetch` y la pieza de axios que hace el pedido por funciones que contestan lo que la prueba quiere. Desde el paso 5, cada paso tiene su bloque y **unas líneas en `main.ts`**.
+
+## Antes de empezar
+
+1. **Necesitas Node 20.19 o más nuevo** (`node --version`), e **internet**: el pronóstico viene de Open-Meteo.
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **En una terminal, en esa carpeta, corre `npm install`.** Baja axios y Chart.js, y Vite, TypeScript, Vitest y ESLint, a `node_modules/`.
+4. **Corre `npm run dev`** y abre http://localhost:5173. Están la pregunta, «Cómo se pidió» y las dos tarjetas de los gráficos, pero vacías. Déjalo corriendo.
+
+Las dos librerías traen sus tipos de TypeScript, y están en `package.json` con la versión fija, sin `^` ([npm y dependencias](/herramientas/npm)). Con axios eso importa más que con otras: es tan usada que a veces aparecen versiones falsas o comprometidas, y una versión fija no se actualiza sola.
+
+<Nota tipo="consejo">
+**En `inicial/`, `npm run tipos` da errores**: las pruebas importan cosas que todavía no escribiste. Es normal, y se van yendo paso a paso. `npm run dev` funciona igual, porque Vite no revisa los tipos.
+</Nota>
+
+## El paso a paso
+
+### Parte A: qué preguntar y qué contestar
+
+<Paso n={1} proyecto="librerias/05-panel-del-clima" slug="panel-del-clima" prefijo="libreria">
+
+En **`src/clima.ts`**, **`parametros()`** arma la pregunta para Open-Meteo como un objeto:
+
+| Parámetro | Qué pide |
+| --- | --- |
+| `latitude`, `longitude` | Dónde: Open-Meteo no busca por nombre |
+| `daily` | Qué datos de cada día, separados por coma: la probabilidad máxima de lluvia y los milímetros |
+| `timezone: 'auto'` | Las fechas en la hora de la ciudad. Sin esto vienen en la hora de Londres, y el «hoy» de Tokio sería otro |
+| `forecast_days` | Cuántos días: 7 |
+
+Es un objeto y no una URL a propósito: así sirve igual para fetch (que necesita la URL armada) que para axios (que la arma solo).
+
+La respuesta no trae un objeto por día: trae **un array por dato**, todos del mismo largo. **`aDias()`** los recorre con el índice y arma un `Dia` por fecha. Open-Meteo pone `null` donde le falta un dato: con `?? 0` cuenta como 0. Si la respuesta no trae días, devuelve una lista vacía, y el panel lo dice en vez de romperse.
+
+<Comprueba>
+
+`npx vitest run src/clima.test.ts -t "paso 1"` pasa.
+
+</Comprueba>
+
+<Pistas>
+
+- Pega la URL en el navegador, para ver la respuesta tal cual: `https://api.open-meteo.com/v1/forecast?latitude=-13.53&longitude=-71.97&daily=precipitation_probability_max,precipitation_sum&timezone=auto&forecast_days=7`.
+- `pronostico?.daily` y `Array.isArray(d?.time)`: TypeScript dice que `daily` siempre está, pero lo que llega por la red puede ser cualquier cosa. Los tipos no revisan nada mientras la página corre.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="librerias/05-panel-del-clima" slug="panel-del-clima" prefijo="libreria">
+
+La respuesta grande del panel. **`veredicto()`** mira **hoy** primero:
+
+- **60 % o más** (`LLUVIA`): *Sí: hoy hay 100 % de probabilidad de lluvia, y mañana, 100 %.*
+- **Entre 30 y 59 %**: *Por si acaso: hoy hay 45 % de probabilidad de lluvia.*
+- **Menos**, pero otro día de la semana llega al 60 %: *Hoy no: solo 10 %. El miércoles, sí: 80 %.*
+- **Ninguno**: *No: ningún día de la semana pasa del 13 %.*
+
+Devuelve tres partes: un código (`si`, `quizas`, `no`, `nose`) para el CSS y las pruebas, el **título** y el **detalle**. La vista pone el título en negrita.
+
+**`etiqueta()`** escribe la fecha como «Lun 7» con `toLocaleDateString('es', …)` ([Intl](/biblioteca-estandar/intl)), y con mayúscula. Tiene una trampa: `new Date('2026-12-07')` es **la medianoche en Londres**, y en Lima todavía es el 6. Con `'2026-12-07T12:00'`, es el mediodía en la hora de tu computadora, y la fecha no se corre ([Fechas](/biblioteca-estandar/fechas)).
+
+<Comprueba>
+
+`npx vitest run src/clima.test.ts -t "paso 2"` pasa.
+
+</Comprueba>
+
+<Pistas>
+
+- `const [hoy, manana] = dias`: con una lista vacía, `hoy` es `undefined`. Ese es el primer caso que se revisa.
+- `Math.max(...dias.map((d) => d.probabilidad))` da la probabilidad más alta de la semana.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: pedir de dos maneras
+
+<Paso n={3} proyecto="librerias/05-panel-del-clima" slug="panel-del-clima" prefijo="libreria">
+
+En **`src/api.ts`**, primero un **error propio**, **`ErrorClima`**, que extiende `Error` ([Errores y excepciones](/control-de-flujo/errores-y-excepciones)). Un pedido puede fallar de cuatro maneras, y el panel quiere saber cuál: el servidor contestó con un error (**`respuesta`**), tardó demasiado (**`tiempo`**), no hubo conexión (**`red`**) o lo cancelamos nosotros (**`cancelado`**).
+
+Después, **`pedirConFetch()`**. Con fetch, todo es trabajo tuyo:
+
+1. **La URL**: `URLSearchParams` arma la parte de después del `?`, con cada valor escrito como texto y la coma como `%2C`.
+2. **El tiempo máximo**: fetch no tiene. `AbortSignal.timeout(tiempo)` da una señal que se cancela sola. Si además te pasan una señal para cancelar, **`AbortSignal.any([senal, limite])`** junta las dos: se cancela con la primera que se cancele ([AbortController](/asincronia/abortcontroller)).
+3. **¿Salió bien?** Para fetch, un 400 o un 500 **no es un error**: la promesa se cumple igual. Hay que mirar **`res.ok`**. Open-Meteo, cuando contesta un error, explica el motivo en el cuerpo (`reason`): se lee para el mensaje.
+4. **El cuerpo** llega en otra espera: `await res.json()`.
+
+El `catch` traduce lo que lanza fetch: un `DOMException` llamado **`TimeoutError`** (se acabó el tiempo) o **`AbortError`** (lo cancelaron), o un **`TypeError`** (no hubo conexión). Un `ErrorClima` que ya lanzaste adentro del `try` pasa tal cual.
+
+<Comprueba>
+
+`npx vitest run src/api.test.ts -t "paso 3"` pasa. Las pruebas cambian `fetch` por funciones de mentira con `vi.stubGlobal`: una contesta bien, otra contesta un 400, otra no contesta nunca y otra falla como sin conexión.
+
+</Comprueba>
+
+<Pistas>
+
+- `res.json().catch(() => null)`: si el cuerpo del error no es JSON, el mensaje usa `res.statusText`.
+- `performance.now()` antes y después mide lo que tardó, con decimales.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="librerias/05-panel-del-clima" slug="panel-del-clima" prefijo="libreria">
+
+Lo mismo con axios. **`axios.create()`** arma un **cliente**, `clima`, con lo que se repite en cada pedido: la dirección base y el tiempo máximo. Después, **`pedirConAxios()`** es una línea: `clima.get('/forecast', { params, signal, timeout })`. Todo lo del paso 3 que hacías a mano, axios lo hace solo:
+
+| | fetch | axios |
+| --- | --- | --- |
+| La URL | `URLSearchParams`, a mano | `params`, un objeto |
+| Un 400 o un 500 | Se cumple: revisas `res.ok` | Falla con un `AxiosError`, con la respuesta en `error.response` |
+| El cuerpo | `await res.json()`, otra espera | Ya está en `res.data` |
+| El tiempo máximo | `AbortSignal.timeout()` | `timeout`, una opción. Si se pasa, falla con `ECONNABORTED` |
+| Cancelar | `signal` | `signal`, igual |
+
+Y agrega algo que fetch no tiene: los **interceptores**, funciones que corren en **todos** los pedidos del cliente.
+
+- Uno de pedido anota a qué hora sale cada uno. La anota en un **`WeakMap`**: una nota pegada al objeto `config` de cada pedido, que se borra sola cuando el pedido termina ([WeakMap y WeakSet](/colecciones/weakmap-y-weakset)).
+- Uno de respuesta traduce **cualquier** error de axios a un `ErrorClima`, con **`deAxios()`**. Así, el manejo de errores está en un solo lugar y no en cada función que pide algo. Con diez pedidos distintos, se escribe una vez.
+
+<Comprueba>
+
+`npx vitest run src/api.test.ts -t "paso 4"` pasa. Las pruebas cambian el **adaptador** del cliente (`clima.defaults.adapter`), la pieza de axios que hace el pedido de verdad, por una función que contesta o falla como la prueba quiere.
+
+</Comprueba>
+
+<Pistas>
+
+- `axios.isAxiosError<{ reason?: string }>(e)` le dice a TypeScript qué trae el cuerpo de la respuesta de error.
+- `clima.getUri(res.config)` da la URL que armó axios: la base, la ruta y los `params`. Compárala con la de fetch: la coma va tal cual, sin `%2C`. Las dos funcionan.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: los gráficos
+
+<Paso n={5} proyecto="librerias/05-panel-del-clima" slug="panel-del-clima" prefijo="libreria">
+
+En **`src/graficos.ts`**. Chart.js viene en **piezas**: el controlador de cada tipo de gráfico (`BarController`, `LineController`), sus elementos (la barra, la línea, el punto), las escalas y los extras (el tooltip, la leyenda). **`Chart.register()`** carga solo las que usas, y Vite deja las demás afuera del archivo final. Si te olvidas de una, Chart.js lanza un error que dice cuál falta (por ejemplo, *"bar" is not a registered controller*).
+
+**`crearGrafico()`** arma un gráfico **mixto** y vacío. El primer dataset son barras: la probabilidad, en el eje `y`, de 0 a 100. El segundo es una línea: los milímetros, en el eje `mm`, a la derecha. Cada dataset dice en qué eje va con **`yAxisID`**. La animación hace crecer las barras una tras otra, con un `delay` según su índice, salvo para quien pidió menos movimiento.
+
+**`mostrar()`** le pone los datos de una ciudad: las etiquetas de los días, los números y **un color por barra**, más claro si la lluvia es probable. Después, **`update()`** vuelve a dibujar, animando desde lo que había. Un `<canvas>` es una imagen, y un lector de pantalla no ve las barras: el **`aria-label`** dice los números.
+
+En **`main.ts`** empieza el arranque: los dos gráficos, Cusco y Tokio, y **`cargar()`**, que pide las dos ciudades a la vez con **`Promise.allSettled`** ([Combinadores](/asincronia/combinadores)). `Promise.all` fallaría entero apenas falla una. `allSettled` espera a las dos y dice qué pasó con cada una. Por ahora pide con axios, y si algo falla, no se ve nada: los errores llegan en el paso 9.
+
+<Comprueba>
+
+Aparecen los dos gráficos: las barras crecen una tras otra y la línea amarilla las cruza. Pasa el mouse por una barra: el tooltip dice la probabilidad y los milímetros de ese día. En las DevTools, en *Network*, hay dos pedidos a `api.open-meteo.com`. Según la hora, las fechas de Tokio empiezan un día después que las de Cusco: allá ya es mañana, y `timezone: 'auto'` usa su hora.
+
+</Comprueba>
+
+<Pistas>
+
+- Si el gráfico crece sin parar, mira el contenedor: con `maintainAspectRatio: false`, Chart.js usa el tamaño del padre, y el padre tiene que tener un alto que no dependa del gráfico.
+- `suggestedMax: 5` en el eje de los milímetros: sin lluvia, el eje iría de 0 a 1, y una llovizna de 0,4 mm parecería un diluvio.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="librerias/05-panel-del-clima" slug="panel-del-clima" prefijo="libreria">
+
+En **`src/vista.ts`**, la columna de la izquierda:
+
+- **`pintarRespuesta()`**: el título del veredicto en `<strong>` y el detalle como texto, armados con nodos y `textContent` ([El DOM](/navegador/dom)). El `<p>` tiene `aria-live="polite"`: un lector de pantalla lo lee solo cuando cambia.
+- **`pintarDias()`**: una fila por día. El largo de la barra va en una variable de CSS, `--p`, que el CSS usa en un degradé. La clase `si` enciende los días de lluvia probable.
+- **`lluvia()`**: llena el fondo con gotas, **más cuanto más probable** es que llueva hoy. Cada gota es un `<i>` con su posición, velocidad y demora en variables de CSS. La animación la hace el CSS, y con *reducir movimiento* las gotas quedan quietas abajo.
+
+En **`main.ts`**, después de `allSettled`, con los días de la primera ciudad (o ninguno, si falló).
+
+<Comprueba>
+
+Arriba dice si llevar paraguas en Cusco, y debajo están los siete días, con los de 60 % o más encendidos. Cae lluvia en el fondo, más o menos tupida según el día. Los números de la lista son los mismos del gráfico.
+
+</Comprueba>
+
+<Pistas>
+
+- `li.classList.toggle('si', condicion)` pone la clase si la condición es verdadera y la saca si no.
+- El largo de la barra es `linear-gradient(90deg, cian var(--p), oscuro var(--p))`: dos colores que cambian en el mismo punto, sin transición.
+
+</Pistas>
+
+</Paso>
+
+### Parte D: elegir, comparar y fallar
+
+<Paso n={7} proyecto="librerias/05-panel-del-clima" slug="panel-del-clima" prefijo="libreria">
+
+Ahora se puede elegir la ciudad, arriba a la izquierda, y la de comparar, en el segundo gráfico. Eso trae un problema: si cambias dos veces seguidas, salen dos pedidos, y **nadie asegura que vuelvan en orden**. Si el primero llega último, el panel mostraría la ciudad equivocada.
+
+En **`api.ts`**, **`crearTurnos()`** devuelve una función que da una **señal nueva** para cada pedido y **cancela la del anterior**, con un `AbortController`. El pedido viejo se corta, y su respuesta no llega nunca. Sirve igual para fetch que para axios: los dos aceptan `signal`.
+
+En **`main.ts`**:
+
+- Las opciones de los `<select>` salen de `CIUDADES`, con `new Option(texto, valor)`.
+- Cada `change` cambia la ciudad y vuelve a cargar.
+- En `cargar()`, cada vez un turno nuevo. Después de `allSettled`, **si la señal ya está cancelada, no se pinta nada**: llegó otro pedido después, y el que importa es ese.
+- Mientras carga, `aria-busy="true"` en el panel: el CSS apaga un poco los gráficos.
+
+<Comprueba>
+
+Cambia la ciudad y la de comparar: los gráficos cambian, animando desde lo que había. Ahora, con las DevTools en *Network*, cambia de ciudad varias veces muy rápido: los pedidos viejos aparecen como *(canceled)*, y queda la última ciudad que elegiste. `npx vitest run src/api.test.ts -t "paso 7"` pasa.
+
+</Comprueba>
+
+<Pistas>
+
+- En *Network* puedes simular una red lenta («Slow 4G»): ahí se ven bien los pedidos que se cancelan.
+- `opciones.senal?.aborted`: la señal está cancelada si hubo otro turno después.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="librerias/05-panel-del-clima" slug="panel-del-clima" prefijo="libreria">
+
+Abajo a la izquierda, **«Cómo se pidió»** dice cómo consiguió los datos el panel. Hay un interruptor **fetch / axios**, y debajo, la línea de código de cada manera, el status, lo que tardó y la URL completa.
+
+En **`vista.ts`**, **`pintarPeticion()`** escribe todo eso. En **`main.ts`**, `pedir` es una variable que guarda **una función**: `pedirConFetch` o `pedirConAxios`. Al mover el interruptor, cambia la función y se vuelve a cargar. El resto del panel no sabe cuál se usó, porque las dos devuelven lo mismo: por eso las dos devuelven una `Respuesta` igual y fallan con un `ErrorClima` igual.
+
+<Comprueba>
+
+Pasa a **fetch**: la URL es la misma y los gráficos, también. Mira los milisegundos de cada una: no hay una más rápida, el tiempo es de la red. Lo que cambia es **el código que escribiste** en los pasos 3 y 4.
+
+</Comprueba>
+
+<Pistas>
+
+- El interruptor son dos radios dentro de un `<fieldset>`: un solo `change` en el `fieldset` alcanza, porque el evento sube desde el radio que cambió.
+- `let pedir = pedirConAxios`: TypeScript deduce el tipo de la función, y solo deja guardar otra que reciba y devuelva lo mismo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="librerias/05-panel-del-clima" slug="panel-del-clima" prefijo="libreria">
+
+**Cuando falla.** En **`vista.ts`**, **`pintarAviso()`**: si un pedido falló, su gráfico se apaga, y encima aparece el mensaje del `ErrorClima` con un botón **Reintentar**. Con `null`, el aviso se esconde. El aviso tiene `role="alert"`: un lector de pantalla lo lee apenas aparece.
+
+En **`main.ts`**, **`fallo()`** saca el error de cada resultado de `allSettled`, y **«Ensayar un error»** cambia el pedido para que falle de verdad:
+
+- **Pedir 30 días**: Open-Meteo da hasta 16, y contesta **400**, con el motivo en el cuerpo.
+- **Esperar solo 1 milisegundo**: el tiempo máximo se vence siempre antes de que llegue la respuesta.
+
+<Comprueba>
+
+Elige «Pedir 30 días»: los dos gráficos se apagan y dicen *El servidor contestó 400: Forecast days is invalid…*. Pasa a fetch: el mismo aviso. Ahora elige «Esperar solo 1 milisegundo», con las dos: *Tardó más de 1 ms y se canceló.* Vuelve a «Ninguno»: todo vuelve. Para ver qué hace fetch **sin** revisar `res.ok`, borra ese `if` del paso 3 y vuelve a pedir 30 días: no sale ningún aviso, y el gráfico queda vacío sin decir por qué.
+
+</Comprueba>
+
+<Pistas>
+
+- Prueba también sin internet: en *Network*, elige «Offline» y toca Reintentar. Es el error de `red`.
+- La consola dice *Failed to load resource: 400*: lo escribe el navegador, no tu código, y no se puede callar. No es un error de la página.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="librerias/05-panel-del-clima" slug="panel-del-clima" prefijo="libreria">
+
+Al volver, el panel recuerda **la ciudad, la de comparar y si pedías con fetch o con axios**. En **`clima.ts`**, todo eso se guarda junto en `localStorage` como **JSON** ([Guardar datos](/navegador/guardar-datos)).
+
+**`leerPreferencias()`** no confía en lo que lee: puede ser un JSON roto, de una versión vieja del panel, o editado a mano en las DevTools. `JSON.parse` va en un `try`, y cada dato se revisa por separado: una ciudad que no está en la lista o una manera de pedir que no existe se cambian por la de siempre, y lo demás se respeta. Con `CIUDADES.some()`, «toString» no pasa por una ciudad.
+
+En **`main.ts`**: al arrancar, se leen las preferencias y se aplican. Cada cambio de ciudad o de manera de pedir las guarda.
+
+<Comprueba>
+
+Elige Madrid, compara con Londres y pasa a fetch. Recarga: está igual. En las DevTools, en *Application → Local Storage*, está la clave `panel-del-clima`. Cambia su valor por `{roto` y recarga: vuelve a Cusco, Tokio y axios. `npm run revisar` pasa entero.
+
+</Comprueba>
+
+<Pistas>
+
+- `Pick<Storage, 'getItem'>`: la función solo necesita `getItem`. Así, la prueba le pasa un objeto chico, sin `localStorage` de verdad.
+- `JSON.parse('null')` da `null`, y no lanza error: por eso, `?? {}` después.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- Qué agrega **axios** sobre fetch: un cliente con `axios.create()`, los `params`, el JSON ya leído, los errores de HTTP como errores, el `timeout` y los **interceptores**, que corren en todos los pedidos.
+- Lo que fetch te deja a ti: `URLSearchParams`, revisar `res.ok` y `AbortSignal.timeout()`.
+- Un **error propio** que esconde cuál de las dos se usó, para que el resto de la app no dependa de eso.
+- A dibujar con **Chart.js**: registrar solo las piezas que usas, un gráfico mixto con dos ejes, un color por barra, `update()` y un `aria-label` para el canvas.
+- A pedir dos cosas a la vez con **`Promise.allSettled`**, y a cancelar el pedido viejo con **`AbortController`** para que no pise al nuevo.
+- A probar código que pide por la red **sin internet**: cambiando `fetch` y el adaptador de axios.
+
+## Llévalo más lejos
+
+Ideas para seguir sin guía:
+
+- **Hora a hora:** pide `hourly=precipitation_probability` y muestra las próximas 24 horas de hoy en otro gráfico. ¿A qué hora conviene salir?
+- **Temperaturas:** agrega la máxima y la mínima (`temperature_2m_max`, `temperature_2m_min`) en un tercer gráfico, con barras flotantes: en Chart.js, una barra que va de `[mín, máx]`.
+- **Reintentar solo:** con un interceptor de respuesta, que un error de `red` se reintente una vez, después de un segundo, antes de mostrar el aviso.
+- **Cualquier ciudad:** Open-Meteo tiene otra API que busca ciudades por nombre y devuelve sus coordenadas (`geocoding-api.open-meteo.com`). Úsala con un buscador.
+- **Sin internet:** en el proyecto 6 vas a probar este mismo panel con **MSW**, que contesta en lugar de Open-Meteo: respuestas normales, errores, lentitud y datos vacíos.

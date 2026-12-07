@@ -59,7 +59,7 @@ export const proyectosLib: ProyectoLib[] = [
     librerias: ['Leaflet', 'Fuse.js', 'idb'], publicado: true },
   { numero: 5, slug: 'panel-del-clima', titulo: 'Panel del clima', nivel: 'intermedio', tamano: 'tercio',
     resumen: 'El pronóstico de tus ciudades en gráficos, con axios y con fetch, para ver qué agrega cada uno.',
-    librerias: ['axios', 'Chart.js'] },
+    librerias: ['axios', 'Chart.js'], publicado: true },
   { numero: 6, slug: 'pruebas-sin-internet', titulo: 'Pruebas sin internet', nivel: 'intermedio', tamano: 'tercio',
     resumen: 'Pruebas del panel del clima sin la API real: respuestas normales, errores, lentitud y datos vacíos.',
     librerias: ['MSW'] },
