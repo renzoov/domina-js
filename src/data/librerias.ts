@@ -70,7 +70,7 @@ export const proyectosLib: ProyectoLib[] = [
     librerias: ['ws', 'Socket.IO', 'Zod', 'pino'], publicado: true },
   { numero: 8, slug: 'biblioteca-de-prestamos', titulo: 'Biblioteca de préstamos', nivel: 'avanzado', tamano: 'ancho', servidor: true,
     resumen: 'Libros, socios y préstamos en una base de datos con migraciones, y sesiones con contraseña.',
-    librerias: ['Prisma', 'bcrypt'] },
+    librerias: ['Prisma', 'bcrypt'], publicado: true },
   { numero: 9, slug: 'api-de-pedidos', titulo: 'API de pedidos para la tienda', nivel: 'avanzado', tamano: 'ancho', servidor: true,
     resumen: 'El backend de la tienda: el carrito se vuelve pedido en una transacción, con tokens JWT.',
     librerias: ['Drizzle', 'argon2', 'jose', 'Zod'] },

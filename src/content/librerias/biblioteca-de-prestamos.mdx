@@ -1,0 +1,371 @@
+---
+slug: biblioteca-de-prestamos
+carpeta: librerias/08-biblioteca-de-prestamos
+horas: 6
+sinDemo: true
+intro: '<b>El esquema vivo.</b> La Biblioteca del Barrio: 16 libros, 5 socios y sus préstamos, en una base SQLite. <b>Prisma</b> describe las tablas en <code>schema.prisma</code>, las cambia con <b>migraciones</b> sin perder lo que había y hace las consultas, con <b>transacciones</b>. <b>bcrypt</b> guarda las contraseñas como un hash, y cada sesión es una fila, en una cookie <code>HttpOnly</code>. La página muestra todo a la vez: el esquema, las tablas que hay de verdad en la base, las migraciones y la app de préstamos. <b>La página ya está hecha</b>: tú escribes el esquema, la semilla y el servidor, en 9 pasos.'
+lecciones: [servidor/sqlite, servidor/servidor-http, servidor/seguridad-node, navegador/seguridad, navegador/guardar-datos, biblioteca-estandar/fechas, asincronia/async-await, herramientas/npm]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+import Oficial from '../../components/Oficial.astro';
+
+## Lo nuevo de este proyecto
+
+### Las tablas, escritas una vez
+
+En el [proyecto 26](/proyectos/chat) guardaste datos con `node:sqlite`, escribiendo el SQL a mano ([SQLite](/servidor/sqlite)): `CREATE TABLE`, `INSERT`, `SELECT … JOIN`. Funciona, pero las tablas quedan repartidas en textos sueltos, y nada te avisa si escribes `prestamo.vencee`.
+
+**Prisma** es un **ORM**: describes las tablas una sola vez, en `schema.prisma`, y Prisma arma dos cosas a partir de ese archivo:
+
+- **El SQL que crea y cambia las tablas**: las *migraciones*.
+- **Un cliente** con un método por tabla: `prisma.libro.findMany()`, `prisma.prestamo.create()`… Tu editor lo conoce, así que te completa los nombres y te marca los errores.
+
+```prisma
+model Prestamo {
+  id       Int       @id @default(autoincrement())
+  socio    Socio     @relation(fields: [socioId], references: [id])
+  socioId  Int
+  devuelto DateTime?
+}
+```
+
+### Cambiar la base sin perder lo que había
+
+Una app no termina nunca de cambiar: un mes después, los préstamos necesitan una **fecha de devolución**. Pero la tabla ya tiene filas, y borrarla para crearla de nuevo no es una opción. Una **migración** es el SQL que pasa la base de un esquema al siguiente:
+
+1. Cambias `schema.prisma`.
+2. `npx prisma migrate dev --name vence` compara el esquema con la base y escribe ese SQL en `prisma/migrations/<fecha>_vence/migration.sql`. Después lo aplica.
+3. Esa carpeta va al repositorio. Cualquiera que baje el proyecto deja su base igual con `npx prisma migrate deploy`, y lo mismo hace el servidor de verdad.
+
+Prisma anota en la tabla `_prisma_migrations` cuáles ya aplicó. A veces el SQL que escribe no alcanza: agregar una columna obligatoria a una tabla con filas no se puede sin decir qué poner en esas filas. En el paso 8 vas a **editar una migración a mano**.
+
+### La contraseña nunca se guarda
+
+Si alguien se lleva una copia de la base, no debe poder leer ninguna contraseña. Por eso se guarda un **hash**: un cálculo que no se puede deshacer. **bcrypt** está hecho para eso. Repite el cálculo 2<sup>10</sup> veces a propósito, para que probar millones de contraseñas tome años, y le mezcla una *sal* al azar, para que dos contraseñas iguales den hashes distintos ([Seguridad en Node](/servidor/seguridad-node)).
+
+```
+leer-mucho  →  $2b$10$Qt7QWZdlMtwg0vsrFX4T5OZ.L71ybByWjcvIvXBGOUUP/vFHt1Z8m
+                 ↑   ↑ la sal (22 letras) y el hash
+                 10: 2¹⁰ vueltas
+```
+
+Para entrar, `bcrypt.compare(loQueEscribiste, hash)` hace el mismo cálculo con la sal que está dentro del hash, y compara.
+
+### Una sesión es una fila
+
+Después de entrar, el servidor tiene que saber quién eres en cada pedido. Para eso crea una **sesión**: una fila con un id largo y al azar, de quién es y hasta cuándo vale. Ese id viaja en una **cookie**:
+
+- **`HttpOnly`**: el JavaScript de la página no la puede leer. Si alguien logra meter un script, no se lleva tu sesión ([Seguridad en el navegador](/navegador/seguridad)).
+- **`SameSite=Lax`**: otro sitio no la puede usar para mandar un pedido a tu nombre.
+
+Salir es borrar la fila. Desde ese momento, la cookie ya no sirve, aunque alguien se la haya copiado.
+
+<Oficial enlaces={[{ nombre: 'Prisma', url: 'https://www.prisma.io/docs' }, { nombre: 'El esquema de Prisma', url: 'https://www.prisma.io/docs/orm/prisma-schema/overview' }, { nombre: 'Prisma Migrate', url: 'https://www.prisma.io/docs/orm/prisma-migrate' }, { nombre: 'bcrypt', url: 'https://github.com/kelektiv/node.bcrypt.js' }, { nombre: 'Express', url: 'https://expressjs.com' }]} />
+
+### Los archivos del proyecto
+
+```
+prisma/
+  schema.prisma      las tablas, como modelos                          ← pasos 2 y 5 (y una línea en 8 y en 9)
+  semilla.js         la biblioteca con la que se empieza               ← paso 3 (y una línea en 6 y en 8)
+  migrations/        las migraciones: las crea npx prisma migrate dev
+servidor.js          Express, las consultas, entrar y los préstamos    ← pasos 1, 4, 6, 7, 8 y 9
+db.js                el cliente de Prisma, conectado (ya está)
+vista.js             lo que la página muestra de la base (ya está)
+prisma.config.js     dónde están el esquema, las migraciones y la base (ya está)
+publico/             la página «El esquema vivo», ya hecha
+generado/            el cliente que arma npx prisma generate (no lo edites)
+biblioteca.db        la base: aparece con la primera migración
+```
+
+## Antes de empezar
+
+1. **Necesitas Node 22.18 o más nuevo** (`node --version`). El cliente que arma Prisma es TypeScript, y desde esa versión Node lo importa sin compilarlo.
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **En una terminal, en esa carpeta, corre `npm install`.** Baja Prisma, bcrypt, Express y better-sqlite3 a `node_modules/`, con la versión fija ([npm y dependencias](/herramientas/npm)). bcrypt y better-sqlite3 traen código compilado para tu sistema. Si npm te avisa de scripts de instalación bloqueados, `package.json` ya los permite (`allowScripts`).
+4. **Corre `npm run dev`.** Es `node --watch servidor.js`: reinicia el servidor cada vez que guardas. Por ahora no escucha, porque falta el paso 1.
+
+<Nota tipo="consejo">
+**Usa dos terminales**: una con `npm run dev`, que se queda corriendo, y otra para los comandos de Prisma (`migrate`, `generate`, `db seed`). Y deja la página abierta desde el paso 1: se pone al día sola cuando cambias el esquema o corres una migración.
+</Nota>
+
+## El paso a paso
+
+### Parte A: el esquema y la primera migración
+
+<Paso n={1} proyecto="librerias/08-biblioteca-de-prestamos" slug="biblioteca-de-prestamos" prefijo="libreria">
+
+En **`servidor.js`**, arma el servidor con **Express**. `express.static()` entrega lo que hay en `publico/`, y nada de afuera. `express.json()` lee el cuerpo de los pedidos con JSON y lo deja en `pedido.body`.
+
+`/api/esquema` contesta lo que la página muestra a la izquierda y abajo, y lo arma `mirar()`, de `vista.js`. Lee el archivo `schema.prisma`, las carpetas de migraciones y, con better-sqlite3, las tablas que hay de verdad en la base. Por ahora no hay base: está vacía.
+
+Las demás importaciones llegan después, en los pasos 4 y 6. `db.js` importa el cliente de `generado/`, y esa carpeta recién existe cuando hay un esquema.
+
+<Comprueba>
+
+Abre http://localhost:3000. A la izquierda está el `schema.prisma`, con el `generator` y el `datasource` que ya trae. Al medio dice que la base no tiene tablas, y abajo, que no hay migraciones. La app de la derecha avisa que falta `GET /api/libros`.
+
+</Comprueba>
+
+<Pistas>
+
+- Al final del archivo va el arranque: `app.listen(PUERTO)`.
+- `express.static('publico')` también funciona, pero busca la carpeta desde donde corres `node`. Con `new URL('publico', import.meta.url)`, la busca junto a `servidor.js`, y funciona desde cualquier carpeta.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="librerias/08-biblioteca-de-prestamos" slug="biblioteca-de-prestamos" prefijo="libreria">
+
+En **`prisma/schema.prisma`**, los tres modelos: **Socio**, **Libro** y **Prestamo**. Cada línea es una columna: su nombre, su tipo (`Int`, `String`, `DateTime`) y sus atributos.
+
+- `@id @default(autoincrement())`: la clave, numerada sola.
+- `@unique`: no se repite. Dos socios no pueden tener el mismo correo, y la base lo cuida con un índice.
+- `DateTime?`: el `?` deja que quede vacío. `devuelto` es `null` mientras el libro está afuera.
+- **Una relación son dos campos.** `socioId Int` es la columna de verdad. `socio Socio @relation(...)` no es una columna: es el camino para ir del préstamo a su socio. Del otro lado, `prestamos Prestamo[]` es el camino de vuelta.
+
+Las columnas `clave`, `sesiones`, `vence` y `renovaciones` todavía no van: llegan con las migraciones de los pasos 5, 8 y 9.
+
+Guarda y mira la página. Los modelos están en amarillo: están en el esquema, pero no en la base. Ahora, en la otra terminal:
+
+```sh
+npx prisma migrate dev --name init   # escribe prisma/migrations/<fecha>_init/migration.sql y lo aplica
+npx prisma generate                  # arma el cliente en generado/
+```
+
+<Comprueba>
+
+Aparecen las tres tablas al medio, unidas por sus relaciones, con 0 filas. Abajo está la migración `init`, aplicada: tócala y lee el SQL que escribió Prisma. Tiene `CREATE TABLE`, el índice único del correo y las `FOREIGN KEY`. Y en la carpeta del proyecto apareció `biblioteca.db`.
+
+</Comprueba>
+
+<Pistas>
+
+- Si `migrate dev` da un error de sintaxis, te dice la línea. Lo más común es un `@relation` mal escrito, o un campo de relación sin su contracara (`prestamos Prestamo[]`).
+- `generado/` no se edita a mano ni va al repositorio: cada vez que cambies el esquema, `npx prisma generate` lo arma de nuevo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="librerias/08-biblioteca-de-prestamos" slug="biblioteca-de-prestamos" prefijo="libreria">
+
+En **`prisma/semilla.js`**, los datos con los que se empieza: 5 socios, 16 libros y 5 préstamos. La lista ya está arriba del archivo. Tú escribes cómo entran a la base.
+
+- **`upsert`** actualiza la fila si existe y la crea si no. Busca por `where`, que tiene que ser el `id` o un campo `@unique`, y usa `update` o `create`. Por eso puedes correr la semilla las veces que quieras sin duplicar nada.
+- Los préstamos se borran con `deleteMany()` y se crean de nuevo con `createMany()`, con fechas que cuentan desde hoy. Así, siempre hay uno vencido y otro por vencer.
+
+La clave y la fecha de devolución llegan en los pasos 6 y 8, cuando existan esas columnas. Para correrla: `npx prisma db seed`. Es el comando que está anotado en `prisma.config.js`.
+
+<Comprueba>
+
+La terminal dice `La semilla: 5 socios, 16 libros y 5 préstamos`, y las tablas de la página muestran 5, 16 y 5 filas. Córrela otra vez: los números no cambian.
+
+</Comprueba>
+
+<Pistas>
+
+- `create: { id: i + 1, ...datos }`: con el id fijo, *Rayuela* es siempre el libro 3, y la página sabe qué portada dibujarle.
+- `npm run studio` abre **Prisma Studio** en el navegador, con las tablas para mirarlas y editarlas.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="librerias/08-biblioteca-de-prestamos" slug="biblioteca-de-prestamos" prefijo="libreria">
+
+Vuelve a **`servidor.js`**. Arriba, en el bloque del paso 1, agrega la importación de `db.js` (está más abajo, entre los cambios a lo que ya existía). Ahora, **leer con Prisma**:
+
+- `prisma.libro.findMany()` trae todas las filas de `Libro`. Con `orderBy`, ordenadas por título.
+- `include` trae también **las filas relacionadas**: de cada libro, sus préstamos sin devolver (`where: { devuelto: null }`), y de cada préstamo, su socio.
+- `select` elige las columnas. Del socio, solo el nombre: el correo y el hash de su contraseña no tienen por qué salir del servidor.
+
+`res.json()` manda lo que devuelve Prisma tal cual. Las fechas (`DateTime`) llegan a la página como texto ISO.
+
+`/api/consultas` devuelve las últimas consultas que Prisma le mandó a SQLite. `db.js` las anota con el evento `query` del cliente.
+
+<Comprueba>
+
+A la derecha aparece el catálogo con sus portadas. Cinco libros están afuera, y cada uno dice quién lo tiene. Al medio, en «Lo que corrió», está el SQL que mandó Prisma: un `SELECT` de los libros, otro de los préstamos con `WHERE … IN (…)` y otro de los socios. Un `include` no es un `JOIN`: son tres consultas, y Prisma junta los resultados.
+
+</Comprueba>
+
+<Pistas>
+
+- Si Node dice que no encuentra `generado/client.ts`, falta `npx prisma generate`.
+- Prueba `findMany({ where: { autor: { contains: 'Vallejo' } } })` en la ruta, y mira cómo cambia el SQL.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: contraseñas y sesiones
+
+<Paso n={5} proyecto="librerias/08-biblioteca-de-prestamos" slug="biblioteca-de-prestamos" prefijo="libreria">
+
+De vuelta en **`prisma/schema.prisma`**, la segunda migración. Agrega el modelo **Sesion**, y en `Socio`, dos líneas: `clave` y `sesiones` (están entre los cambios, más abajo).
+
+- `clave String?` es opcional. La tabla ya tiene 5 socios, y una columna obligatoria no se puede agregar sin decir qué poner en ellos. La semilla les pone la clave en el paso 6.
+- `onDelete: Cascade`: si se borra un socio, se borran sus sesiones. Sin eso, la base no te dejaría borrarlo.
+
+Guarda. La página marca en amarillo lo nuevo, y abajo aparece «la que sigue». Ahora corre:
+
+```sh
+npx prisma migrate dev --name sesiones
+npx prisma generate
+```
+
+<Comprueba>
+
+La tabla `Socio` gana la columna `clave`, aparece la tabla `Sesion` con 0 filas y los 5 socios siguen ahí. Abre la migración `sesiones`: es un `ALTER TABLE "Socio" ADD COLUMN "clave"` y un `CREATE TABLE "Sesion"`, sin tocar lo que había.
+
+</Comprueba>
+
+<Pistas>
+
+- La migración `init` no cambió: las migraciones viejas **no se editan** una vez aplicadas. Prisma guarda una suma de cada una, y si la tocas, te avisa.
+- Si te equivocaste en el esquema y todavía no subiste la migración, puedes arreglar el esquema y correr `migrate dev` otra vez: crea otra migración, que corrige la anterior.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="librerias/08-biblioteca-de-prestamos" slug="biblioteca-de-prestamos" prefijo="libreria">
+
+Primero, en **`prisma/semilla.js`**, dos líneas: `bcrypt.hash(CLAVE_DE_PRUEBA, 10)` arma el hash una vez, y cada socio lo recibe. Corre `npx prisma db seed`.
+
+Después, en **`servidor.js`**, agrega arriba las importaciones de `bcrypt` y `randomBytes` y escribe el bloque para **entrar**:
+
+- `POST /api/entrar` busca al socio por su correo, con `findUnique`, y compara con `bcrypt.compare()`. Si coincide, crea la sesión: una fila con 32 bytes al azar como id, y la manda en la cookie con `res.cookie()`.
+- **El mismo error para todo**: si el correo no existe o la contraseña está mal, el mensaje es el mismo. Si no, cualquiera podría averiguar quién es socio. Por la misma razón, `compare()` corre siempre, con un hash de nadie si hace falta: así la respuesta tarda lo mismo.
+- `socioDeLaSesion()` lee la cookie del pedido, busca la sesión y revisa que no haya vencido. La usan `/api/yo` y, en el paso 7, el middleware.
+- `POST /api/salir` borra la fila y la cookie.
+
+<Comprueba>
+
+En la tabla `Socio`, la columna `clave` tiene hashes que empiezan con `$2b$10$`, no la contraseña. En la app aparece el formulario. Entra como `beto@barrio.pe` con una contraseña cualquiera: dice que no coinciden. Entra con `leer-mucho`: arriba está Beto con sus préstamos, y `Sesion` tiene 1 fila. En las DevTools, en *Application › Cookies*, está `sesion`, con HttpOnly marcado, y `document.cookie` no la muestra. Sal, y la fila desaparece.
+
+</Comprueba>
+
+<Pistas>
+
+- `correo.trim().toLowerCase()`: «ANA@barrio.pe » también entra. En la base, los correos están en minúsculas.
+- `randomBytes(32).toString('base64url')` da 43 letras sin `+`, `/` ni `=`, que viajan bien en una cookie.
+- Si la cookie no aparece, revisa que la respuesta tenga `Set-Cookie` en *Network*. `fetch` a la misma dirección la manda sola en los pedidos siguientes.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: préstamos que cambian
+
+<Paso n={7} proyecto="librerias/08-biblioteca-de-prestamos" slug="biblioteca-de-prestamos" prefijo="libreria">
+
+En **`servidor.js`**, **prestar y devolver**.
+
+- **`conSocio`** es un middleware: corre antes de la ruta. Si no hay sesión, contesta 401 y la ruta no corre. Si hay, deja al socio en `pedido.socio`. El socio sale de la sesión, **nunca del cuerpo del pedido**. Si no, cualquiera podría llevarse libros a nombre de otro.
+- Prestar son varias consultas que van juntas: ¿el libro existe?, ¿está libre?, ¿el socio tiene menos de 3?, y recién entonces se crea el préstamo. **`$transaction(async (tx) => …)`** las hace todas o ninguna. Si algo lanza un error a la mitad, nada se guarda (`ROLLBACK`). Dentro, se usa `tx` y no `prisma`.
+- `Rechazo` es un error que lleva su código http: 404 si el libro no existe, 409 si choca con una regla.
+- Para devolver, **`updateMany`** con `where: { id, socioId, devuelto: null }` cambia el préstamo solo si es tuyo y sigue afuera. `count` dice cuántas filas cambió, y si es 0, no había ninguno así.
+
+Tres líneas de este bloque (la fecha de devolución y la regla de los vencidos) llegan en el paso 8.
+
+<Comprueba>
+
+Entra y toca **Llevar** en un libro: pasa a «Mis préstamos», la tabla `Prestamo` gana una fila y en «Lo que corrió» está toda la transacción, consulta por consulta, terminada en `COMMIT`. Llévate dos más: el cuarto no sale («Ya tienes 3 libros»). Devuelve uno y el libro vuelve a estar disponible. La fila no se borra: queda con su fecha en `devuelto`, que es el historial.
+
+</Comprueba>
+
+<Pistas>
+
+- ¿Por qué no `update` para devolver? `update` busca por un campo único (`where: { id }`) y, si no lo encuentra, **lanza un error**. `updateMany` acepta cualquier filtro y te devuelve cuántas filas cambió.
+- Un `throw` que no es un `Rechazo` sigue de largo, y Express 5 lo convierte en un 500. Un error de verdad no se esconde detrás de un 409.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="librerias/08-biblioteca-de-prestamos" slug="biblioteca-de-prestamos" prefijo="libreria">
+
+Una **migración editada a mano**. En **`prisma/schema.prisma`**, agrega `vence DateTime` a `Prestamo`, **obligatoria**. Pero la tabla tiene filas, y Prisma no sabe qué fecha ponerles. Por eso esta vez se crea la migración sin aplicarla:
+
+```sh
+npx prisma migrate dev --name vence --create-only
+```
+
+Abre el `migration.sql` nuevo. Como SQLite no puede agregar una columna obligatoria a una tabla con filas, Prisma **rehace la tabla**: crea `new_Prestamo`, copia las filas con `INSERT … SELECT`, borra la vieja y renombra la nueva. Pero en la copia falta `vence`. Edítala:
+
+```sql
+-- Editado a mano: los préstamos que ya existían vencen 14 días después de creados
+INSERT INTO "new_Prestamo" ("creado", "devuelto", "id", "libroId", "socioId", "vence")
+SELECT "creado", "devuelto", "id", "libroId", "socioId", datetime("creado", '+14 days') FROM "Prestamo";
+```
+
+Borra también el comentario de advertencia del principio. Después, `npx prisma migrate dev`, que aplica la migración, y `npx prisma generate`.
+
+Ahora el código: en **`prisma/semilla.js`**, la línea de `vence`. En **`servidor.js`**, tres líneas en la ruta del paso 7: la fecha al crear el préstamo, y la regla de que con un libro vencido no te llevas otro. Y el bloque de este paso, **`/api/vencidos`**. En Prisma, «menor que» se escribe `{ lt: fecha }`, y también existen `lte`, `gt` y `gte`.
+
+<Comprueba>
+
+La tabla `Prestamo` tiene `vence`, y los préstamos que ya estaban tienen su fecha: la de creación, más 14 días. Abajo, la migración `vence` dice «editada a mano». Corre la semilla otra vez. En la app, cada préstamo dice «hasta el …» y *Rayuela* está vencido. Entra como `caro@barrio.pe` y trata de llevarte otro: no te deja. http://localhost:3000/api/vencidos muestra el de Caro.
+
+</Comprueba>
+
+<Pistas>
+
+- Sin `--create-only`, Prisma avisa que la migración no se puede ejecutar y se detiene. Por eso, una migración que hay que revisar o editar se prueba antes en una copia de la base, nunca directo en la de verdad.
+- Otra salida habría sido `vence DateTime @default(now())`: los préstamos viejos vencerían hoy. Funciona, pero el dato quedaría mal.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="librerias/08-biblioteca-de-prestamos" slug="biblioteca-de-prestamos" prefijo="libreria">
+
+La última migración es la más simple. En **`prisma/schema.prisma`**, `renovaciones Int @default(0)`. Con un valor por defecto, las filas que ya existen reciben 0, así que no hay nada que editar:
+
+```sh
+npx prisma migrate dev --name renovaciones
+npx prisma generate
+```
+
+En **`servidor.js`**, **renovar**: suma 7 días a `vence`, hasta 2 veces, y solo si el préstamo no venció (un vencido se devuelve). Con `update`, `{ increment: 1 }` suma sobre lo que hay en la base, sin leerlo antes.
+
+<Comprueba>
+
+Abajo hay cuatro migraciones, todas aplicadas. Entra, toca **Renovar** en un préstamo: la fecha avanza 7 días y el botón dice «Renovar (1)». A la tercera vez, no te deja. En «Lo que corrió», la renovación es un solo `UPDATE … SET vence = ?, renovaciones = (Prestamo.renovaciones + ?)`.
+
+</Comprueba>
+
+<Pistas>
+
+- Abre la migración: Prisma también rehace la tabla, como en el paso 8. Pero ahora la copia no necesita nada más, porque al copiar cada fila, la columna nueva recibe su `DEFAULT 0`.
+- Para probar desde cero: `npx prisma migrate reset` borra la base y le aplica todas las migraciones. Después, `npx prisma db seed`. Úsalo solo con la base de prueba: borra todo.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A describir tablas con **Prisma**: modelos, tipos, `@id`, `@default`, `@unique`, campos opcionales y **relaciones** de dos lados.
+- Qué es una **migración** y por qué va al repositorio: `migrate dev`, `migrate deploy`, la tabla `_prisma_migrations` y por qué no se editan las que ya se aplicaron.
+- A **editar una migración a mano** cuando la base tiene filas, y qué hace SQLite para cambiar una tabla.
+- A consultar con el cliente: `findMany()` con `include`, `select`, `where` y `orderBy`, `findUnique()`, `findFirst()`, `count()`, `upsert()`, `update()` con `increment` y `updateMany()`, y a leer el SQL que mandan.
+- A hacer varias consultas como una sola con **`$transaction()`**.
+- A guardar contraseñas con **bcrypt** y a entrar sin delatar quién es socio.
+- A llevar **sesiones** en la base, con una cookie `HttpOnly` y `SameSite`, y un **middleware** de Express que las revisa.
+
+## Llévalo más lejos
+
+Ideas para seguir sin guía:
+
+- **La bibliotecaria:** un campo `rol` en `Socio` (con un `enum Rol { SOCIO BIBLIOTECARIA }`), y una vista que presta a nombre de cualquiera y ve todos los vencidos.
+- **Que se puedan registrar:** `POST /api/registro`, con la contraseña revisada (largo mínimo) antes de `bcrypt.hash()`, y el error de Prisma `P2002` (el correo ya existe) convertido en un 409.
+- **Pocos intentos:** si alguien se equivoca 5 veces seguidas con el mismo correo, que espere un minuto. Guarda los intentos en una tabla.
+- **Buscar:** `GET /api/libros?q=vallejo` con `where: { OR: [{ titulo: { contains: q } }, { autor: { contains: q } }] }`, y un campo de búsqueda en la app.
+- **Otra base:** cambia el `provider` a `postgresql` (con el adaptador `@prisma/adapter-pg`) y corre las mismas migraciones desde cero. Ahí puedes agregar un índice único parcial para que un libro no pueda tener dos préstamos activos ni con dos pedidos al mismo tiempo.

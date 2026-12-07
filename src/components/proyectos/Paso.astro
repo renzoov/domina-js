@@ -76,7 +76,9 @@ const enOtros = datos.arreglar ? [] : todos.archivos.filter((x) => x !== delPaso
           <p>
             {c.donde === 'el arranque'
               ? <>Y al final del archivo, en el arranque{c.lineas.every((l) => l.nueva) ? ', escribe:' : ', agrega las líneas marcadas:'}</>
-              : <>Y en <code>{c.donde}</code>, que escribiste en el paso {c.paso}, agrega las líneas marcadas:</>}
+              : c.bloque
+                ? <>Y en el bloque del paso {c.paso}{c.lineas.every((l) => l.nueva) ? ', agrega:' : ', agrega las líneas marcadas:'}</>
+                : <>Y en <code>{c.donde}</code>, que escribiste en el paso {c.paso}, agrega las líneas marcadas:</>}
           </p>
           <CodigoPaso lineas={c.lineas} marcar={!c.lineas.every((l) => l.nueva)} copiar={false} archivo={archivo} />
         </>

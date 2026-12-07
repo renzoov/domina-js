@@ -228,10 +228,40 @@ export function cambiosEn(an, n) {
     visibles.forEach((l, i) => {
       if (l.paso !== n) return;
       // La función de nivel superior que contiene la línea: desde «function x(» hasta su «}»
+      // Subiendo, una línea sin sangría que no abre una función (un «}» que cierra otra, una ruta, un
+      // import) dice que la línea no está dentro de ninguna
       let desde = i;
-      while (desde >= 0 && !FUNCION.test(visibles[desde].texto)) desde--;
+      while (desde >= 0 && !FUNCION.test(visibles[desde].texto)) {
+        const t = visibles[desde].texto;
+        if (desde < i && t.trim() && !/^\s/.test(t)) {
+          desde = -1;
+          break;
+        }
+        desde--;
+      }
       if (desde < 0) {
-        cambios.push({ donde: `el PASO ${otro.n}`, lineas: [{ texto: l.texto, nueva: true }] });
+        // Fuera de una función: la instrucción de nivel superior que la contiene (una ruta de Express,
+        // un model de Prisma) entera, o, si es de una sola línea (un import), las nuevas que van juntas
+        let ini = i;
+        while (ini > 0 && (/^\s/.test(visibles[ini].texto) || !visibles[ini].texto.trim())) ini--;
+        if (vistos.has(`t${ini}`)) return;
+        vistos.add(`t${ini}`);
+        let fin = ini;
+        if (/[{([]\s*$/.test(visibles[ini].texto)) {
+          fin++;
+          while (fin < visibles.length && !/^[}\])]/.test(visibles[fin].texto)) fin++;
+        } else {
+          while (fin + 1 < visibles.length && visibles[fin + 1].paso === n) vistos.add(`t${++fin}`);
+        }
+        const primera = visibles[ini].texto;
+        const ruta = primera.match(/^\w+\.(get|post|put|patch|delete)\(\s*'([^']+)'/);
+        const modelo = primera.match(/^model\s+(\w+)/);
+        cambios.push({
+          donde: ruta ? `${ruta[1].toUpperCase()} ${ruta[2]}` : modelo ? `model ${modelo[1]}` : `el PASO ${otro.n}`,
+          bloque: !ruta && !modelo,
+          paso: otro.n,
+          lineas: recortar(visibles.slice(ini, fin + 1).map((x) => ({ texto: x.texto, nueva: x.paso === n }))),
+        });
         return;
       }
       if (vistos.has(desde)) return;
@@ -278,8 +308,9 @@ export async function archivosDePasos(dirFinal) {
   // También en subcarpetas (publico/app.js, cuando el servidor solo entrega esa carpeta), con «/» siempre
   const candidatos = readdirSync(dirFinal, { recursive: true })
     .map((n) => n.replaceAll('\\', '/'))
-    // Los .test.ts también: en un proyecto de pruebas (Librerías 6), las pruebas son lo que se escribe
-    .filter((n) => /\.(js|ts)$/.test(n) && !/\.config\.ts$|\.d\.ts$/.test(n) && !/(^|\/)(node_modules|dist)\//.test(n))
+    // Los .test.ts también: en un proyecto de pruebas (Librerías 6), las pruebas son lo que se escribe.
+    // Y el schema.prisma (Librerías 8): sus comentarios también son «//», así que sus pasos se marcan igual
+    .filter((n) => /\.(js|ts|prisma)$/.test(n) && !/\.config\.(ts|js)$|\.d\.ts$/.test(n) && !/(^|\/)(node_modules|dist|generado)\//.test(n))
     .sort((a, b) => (a === 'app.js' ? -1 : b === 'app.js' ? 1 : a.localeCompare(b)));
   // Con un bloque de algún paso, o con un arranque que crece paso a paso (el main.ts de un proyecto con Vite)
   const con = candidatos.filter((n) => /^\/\/ (PASO \d+:|ARRANQUE \(desde el PASO)/m.test(readFileSync(join(dirFinal, n), 'utf8')));

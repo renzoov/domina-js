@@ -27,8 +27,9 @@ const seccionDe = (carpeta) => (carpeta.startsWith('librerias/') ? 'librerias' :
 
 // Lo que deja un proyecto al correrlo: la base de datos (26, 28), el sitio armado y su caché (29),
 // lo que arma Vite (30: dist/ se sube al repo para la demo, pero no va en los zips ni en inicial/)
-// y la caché del revisor de diseño (.impeccable/), que aparece al editar el CSS
-const SOBRA = /\.db(-wal|-shm)?$|(^|[\\/])(sitio|node_modules|dist|\.impeccable)([\\/]|$)|\.tinta\.json$/;
+// y la caché del revisor de diseño (.impeccable/), que aparece al editar el CSS. Y generado/: el cliente
+// que arma `prisma generate` (Librerías 8), que cada uno genera en su computadora
+const SOBRA = /\.db(-wal|-shm|-journal)?$|(^|[\\/])(sitio|node_modules|dist|generado|\.impeccable)([\\/]|$)|\.tinta\.json$/;
 
 /** ¿Se arma con Vite? Entonces cada paso se arma (vite build) antes de probarlo, y la página es la de dist/ */
 const esVite = (dirFinal) => existsSync(join(dirFinal, 'vite.config.ts'));
@@ -97,12 +98,25 @@ esta carpeta, en una terminal, corre \`npm run dev\` (es \`node --watch --env-fi
 http://localhost:3000. La clave para entrar al panel está en el archivo \`.env\`.`;
 
 // Un servidor con librerías (Librerías 7 en adelante): se instalan con npm
-const ABRIR_SERVIDOR_LIB = `Este proyecto es un servidor de Node con librerías: necesitas Node 22.13 o más nuevo. Desde esta
+// La versión de Node y los comandos salen de su package.json
+const ABRIR_SERVIDOR_LIB = (pkg) => {
+  const node = (pkg.engines?.node ?? '22.13').replace(/^[^\d]*/, '');
+  const que = {
+    dev: /pino-pretty/.test(pkg.scripts?.dev ?? '')
+      ? 'arranca el servidor en http://localhost:3000, lo reinicia cada vez que guardas y\n  muestra el registro de pino con colores (pino-pretty).'
+      : 'arranca el servidor en http://localhost:3000 y lo reinicia cada vez que guardas.',
+    test: 'corre las pruebas del servidor con node:test.',
+    studio: 'abre Prisma Studio, para ver y editar las tablas de la base en el navegador.',
+  };
+  const comandos = Object.keys(pkg.scripts ?? {}).filter((n) => que[n]).map((n) => `- \`npm run ${n}\`: ${que[n]}`.replace('npm run test', 'npm test'));
+  const prisma = pkg.dependencies?.prisma ? `
+
+La base de datos todavía no existe: la creas tú con Prisma, desde el paso 2 (la guía te dice qué correr).` : '';
+  return `Este proyecto es un servidor de Node con librerías: necesitas Node ${node} o más nuevo. Desde esta
 carpeta, en una terminal, corre \`npm install\` (una sola vez) y después:
 
-- \`npm run dev\`: arranca el servidor en http://localhost:3000, lo reinicia cada vez que guardas y
-  muestra el registro de pino con colores (pino-pretty).
-- \`npm test\`: corre las pruebas del servidor con node:test.`;
+${comandos.join('\n')}${prisma}`;
+};
 
 const ABRIR_NODE = `Tiene dos partes. La primera funciona solo en el navegador, entre pestañas: ábrela con un servidor
 local, como la extensión Live Server de VS Code (clic derecho en \`index.html\`, «Open with Live Server»).
@@ -124,7 +138,7 @@ ${modulos === 'servidor' || modulos === 'cli' ? `Así queda cuando lo terminas: 
 Cada paso tiene su lugar en ${lista.length > 1 ? 'su archivo' : nombres}, entre \`// PASO n\` y \`// FIN PASO n\`.${modulos === 'vite' ? `
 Además, desde el paso ${desdeMain}, cada paso agrega unas líneas en \`src/main.ts\`, que junta todo: la guía te dice cuáles.` : ''}
 
-${modulos === 'vite' ? ABRIR_VITE(conSw, pruebasPropias) : modulos === 'cli' ? ABRIR_CLI : modulos === 'servidor' ? (conLibrerias ? ABRIR_SERVIDOR_LIB : ABRIR_SERVIDOR) : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'vite' ? ABRIR_VITE(conSw, pruebasPropias) : modulos === 'cli' ? ABRIR_CLI : modulos === 'servidor' ? (conLibrerias ? ABRIR_SERVIDOR_LIB(conLibrerias) : ABRIR_SERVIDOR) : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 };
 
@@ -163,14 +177,15 @@ async function inicial(carpeta) {
   const nombres = dePasos.map((x) => x.archivo);
   rmSync(destino, { recursive: true, force: true });
   // Ni los archivos de pasos (van como esqueleto), ni el LEEME, ni lo que deja el proyecto al correr (SOBRA)
-  const fuera = (origen) => nombres.some((a) => origen.replaceAll(sep, '/').endsWith('/' + a)) || origen.endsWith(sep + 'LEEME.md') || SOBRA.test(origen);
+  // Las migraciones de Prisma tampoco: las crea quien sigue la guía, con `prisma migrate dev`
+  const fuera = (origen) => nombres.some((a) => origen.replaceAll(sep, '/').endsWith('/' + a)) || origen.endsWith(sep + 'LEEME.md') || SOBRA.test(origen) || /[\\/]prisma[\\/]migrations([\\/]|$)/.test(origen);
   cpSync(final, destino, { recursive: true, filter: (origen) => !fuera(origen) });
   for (const { archivo, an } of dePasos) writeFileSync(join(destino, archivo), archivoEnPaso(an, 0));
   const an = dePasos[0].an;
   const titulo = readFileSync(join(base, 'README.md'), 'utf8').match(/^# \d+\. (.+)$/m)?.[1] ?? carpeta;
   // La dirección de la guía: proyectos/<slug> o librerias/<slug>
   const ruta = `${seccionDe(carpeta)}/${slugDe(carpeta)}`;
-  writeFileSync(join(destino, 'LEEME.md'), an.arreglar ? LEEME_ARREGLAR(titulo, ruta, carpeta, nombres[0]) : LEEME_INICIAL(titulo, ruta, carpeta, nombres, necesitaServidor(final), dePasos.find((x) => x.an.arranque)?.an.arranque.desde, existsSync(join(final, 'public', 'sw.js')), existsSync(join(final, 'package.json')) && Boolean(JSON.parse(readFileSync(join(final, 'package.json'), 'utf8')).dependencies)));
+  writeFileSync(join(destino, 'LEEME.md'), an.arreglar ? LEEME_ARREGLAR(titulo, ruta, carpeta, nombres[0]) : LEEME_INICIAL(titulo, ruta, carpeta, nombres, necesitaServidor(final), dePasos.find((x) => x.an.arranque)?.an.arranque.desde, existsSync(join(final, 'public', 'sw.js')), existsSync(join(final, 'package.json')) && JSON.parse(readFileSync(join(final, 'package.json'), 'utf8')).dependencies ? JSON.parse(readFileSync(join(final, 'package.json'), 'utf8')) : false));
   console.log(`${carpeta}: inicial/ armado (${bloques.length} pasos)`);
 }
 
@@ -195,7 +210,8 @@ async function verificar(carpeta, pw) {
   const base = join(PROYECTOS, carpeta);
   const { archivos: dePasos, bloques } = await pasosDelProyecto(join(base, 'final'));
   const modulos = necesitaServidor(join(base, 'final'));
-  const { pruebas } = await import(pathToFileURL(join(base, 'pruebas.mjs')).href);
+  // preparar(dir, k), si el proyecto la tiene, deja lo que el paso necesita antes de probarlo (la base de datos)
+  const { pruebas, preparar } = await import(pathToFileURL(join(base, 'pruebas.mjs')).href);
   const total = bloques.length;
   const fallas = [];
   const conNode = pruebas.some((p) => p.donde);
@@ -214,6 +230,10 @@ async function verificar(carpeta, pw) {
     // Un servidor con librerías (package.json con dependencias) también usa las de final/, enlazadas
     const enlazar = vite || existsSync(join(base, 'final', 'node_modules'));
     if (enlazar) symlinkSync(join(base, 'final', 'node_modules'), join(dir, 'node_modules'), 'junction');
+    if (preparar) {
+      const problema = await preparar(dir, k);
+      if (problema) fallas.push(`después del PASO ${k}, no se pudo preparar: ${problema}`);
+    }
     if (vite) {
       const armado = spawnSync(process.execPath, [join(dir, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'error'], { cwd: dir, encoding: 'utf8' });
       if (armado.status !== 0) fallas.push(`después del PASO ${k}, vite build falla: ${(armado.stderr || armado.stdout).trim().split('\n').slice(0, 3).join(' / ')}`);
