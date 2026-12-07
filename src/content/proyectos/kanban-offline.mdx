@@ -41,7 +41,7 @@ src/
   componentes/
     chamba-tarea.ts <chamba-tarea>, la tarjeta de una tarea
   vista.ts          dibuja las filas y el detalle                          ← tipos, fechas, chamba-tarea
-  tablero.ts        mover, marcar, agregar y deshacer: funciones puras    ← tipos
+  tablero.ts        mover, editar, borrar y deshacer: funciones puras     ← tipos
   almacen.ts        IndexedDB
   arrastre.ts       arrastrar con el mouse y mover con el teclado          ← tablero
   sincronia.ts      BroadcastChannel, entre pestañas
@@ -203,13 +203,13 @@ El tablero de la feria, con sus cuatro filas: Haciendo dice «plancha llena», l
 
 El detalle de una tarea, en **`src/vista.ts`**, y elegirla, en **`main.ts`**.
 
-**`pintarDetalle(panel, tablero, tarea, ahora)`** llena el panel de la derecha: la foto, el número, la etiqueta y la fila, el título, cuánto lleva en Haciendo (con su color), quién la hace, cuándo vence (`fechaLarga`: «martes 8 de diciembre») y su lista, con una casilla por línea. Abajo, los controles: un botón para pasarla a la fila siguiente («Mover a Hecho»), un selector «Mover a» con las cuatro filas y «Cerrar». Cada control lleva `data-accion`: `main.ts` los escucha todos juntos, desde el panel. Sin tarea elegida, el panel muestra el resumen del tablero.
+**`pintarDetalle(panel, tablero, tarea, ahora)`** llena el panel de la derecha: la foto, el número, la etiqueta y la fila, el título, cuánto lleva en Haciendo (con su color), quién la hace, cuándo vence (`fechaLarga`: «martes 8 de diciembre») y su lista, con una casilla por línea. Abajo, los controles: un botón para pasarla a la fila siguiente («Mover a Hecho»), un selector «Mover a» con las cuatro filas y «Cerrar», y debajo **«Editar»** y **«Borrar»**. Cada control lleva `data-accion`: `main.ts` los escucha todos juntos, desde el panel. Sin tarea elegida, el panel muestra el resumen del tablero.
 
 En **`main.ts`**: `seleccion` guarda el número de la tarea elegida, y **`elegir(id)`** la cambia (si eliges la misma, la suelta). Un clic en una tarjeta la elige, y también **Enter** con la tarjeta enfocada. Y como `pintar()` vuelve a crear todas las tarjetas, el foco se perdería cada vez: **`recordarFoco()`** anota qué tarjeta o qué control lo tenía, y al final de `pintar()` se le devuelve.
 
 <Comprueba>
 
-Elige los anticuchos: el panel dice «Lleva en Haciendo 4 días», en ámbar, con su lista de 5 (3 hechas). Con el teclado: Tab hasta una tarjeta y Enter. En una ventana angosta (o en el teléfono), el detalle sube desde abajo, y «Cerrar» lo baja. Los botones de mover todavía no hacen nada.
+Elige los anticuchos: el panel dice «Lleva en Haciendo 4 días», en ámbar, con su lista de 5 (3 hechas). Con el teclado: Tab hasta una tarjeta y Enter. En una ventana angosta (o en el teléfono), el detalle sube desde abajo, y «Cerrar» lo baja. Los botones de mover, editar y borrar todavía no hacen nada.
 
 </Comprueba>
 
@@ -226,22 +226,24 @@ Elige los anticuchos: el panel dice «Lleva en Haciendo 4 días», en ámbar, co
 
 <Paso n={6} proyecto="30-kanban-offline" slug="kanban-offline">
 
-Mover tareas sin tocar el tablero, en **`src/tablero.ts`**, y los botones del panel, en **`main.ts`**.
+Mover, editar y borrar tareas sin tocar el tablero, en **`src/tablero.ts`**, y los botones del panel, en **`main.ts`**.
 
 **`mover(tablero, id, columna, posicion, ahora)`** hace una copia con `structuredClone`, saca la tarea de su lugar y la pone en la fila pedida, en la posición pedida (contando solo las de esa fila; una posición más grande la deja al final). El arreglo `tareas` es el orden: «antes de la tarea que hoy ocupa ese lugar, o después de la última de la fila». Si cambia de fila, `movidaEn` vuelve a `ahora`: sus días empiezan de cero. Y si Haciendo ya tiene 3, lanza un **`ErrorDeMovida`** con el motivo.
 
-**`marcar`** cambia una línea de la lista, **`agregar`** pone una tarea nueva al principio de Ideas con el número que sigue (`CH-024`), y **`posicionDe`** dice en qué lugar de su fila está una tarea.
+**`marcar`** cambia una línea de la lista, **`agregar`** pone una tarea nueva al principio de Ideas con el número que sigue (`CH-024`), **`editar`** le cambia el título, la etiqueta, quién la hace y la fecha, **`borrar`** la saca (su número no se vuelve a usar: `siguiente` no cambia), y **`posicionDe`** dice en qué lugar de su fila está una tarea. Las cuatro copian con `structuredClone`, como `mover`.
 
 En **`main.ts`**:
 
 - **`avisar(texto)`** muestra un aviso abajo, unos segundos. Tiene `role="status"`, así que el lector de pantalla lo lee.
 - **`poner(nuevo)`** reemplaza el tablero y pinta. **`cambiar(nuevo)`** hace lo mismo, y en el paso 10 además lo anotará para deshacer.
 - **`moverTarea(id, columna, posicion)`** llama a `mover` y, si lanza un `ErrorDeMovida`, lo avisa. Devuelve si se movió. Es la función que usan el panel, el arrastre y el teclado.
-- El panel: «Mover a…» (el botón y el selector) y las casillas de la lista. Y el diálogo de **Nueva tarea**, que con `method="dialog"` se cierra solo al enviarlo.
+- El panel: «Mover a…» (el botón y el selector) y las casillas de la lista.
+- El diálogo de **Nueva tarea**, que con `method="dialog"` se cierra solo al enviarlo. **`abrirFormulario(tarea?)`** lo abre vacío para una tarea nueva, o lleno con los datos de una para **editarla**: `editando` guarda cuál, y el envío llama a `editar` o a `agregar`.
+- **`borrarTarea(id, boton)`**: una tarea borrada no se recupera (Ctrl+Z llega recién en el paso 10), así que pregunta antes, en el mismo botón: el primer clic lo pone en rojo, «Sí, borrarla», y el segundo borra. Después, el foco pasa a la tarjeta de al lado.
 
 <Comprueba>
 
-Pasa el show de marinera de Ideas a Por hacer con el botón del panel. Intenta pasar una tarea más a Haciendo: aparece «Haciendo ya tiene 3 tareas: termina una antes de empezar otra». Marca una línea de la lista, y crea una tarea nueva: aparece primera en Ideas. Recarga la página: todo vuelve a como estaba (todavía no se guarda). Y `npm test`: las pruebas de `mover`, `marcar` y `agregar` pasan.
+Pasa el show de marinera de Ideas a Por hacer con el botón del panel. Intenta pasar una tarea más a Haciendo: aparece «Haciendo ya tiene 3 tareas: termina una antes de empezar otra». Marca una línea de la lista, y crea una tarea nueva: aparece primera en Ideas. Elígela, toca «Editar», corrige el título y guarda: la tarjeta cambia. Toca «Borrar» dos veces: se va. Recarga la página: todo vuelve a como estaba (todavía no se guarda). Y `npm test`: las pruebas de `mover`, `marcar`, `agregar`, `editar` y `borrar` pasan.
 
 </Comprueba>
 
@@ -353,7 +355,7 @@ En **`main.ts`**, `cambiar()` llama a `historial.hacer(tablero())` antes de pone
 
 <Comprueba>
 
-Mueve tres tareas y aprieta Ctrl+Z tres veces: vuelven una por una. Ctrl+Shift+Z las mueve de nuevo. Los botones de arriba se apagan cuando no hay nada que deshacer o rehacer. Y `npm test`: las pruebas de `Historial` pasan.
+Mueve tres tareas y aprieta Ctrl+Z tres veces: vuelven una por una. Ctrl+Shift+Z las mueve de nuevo. Borra una tarea y aprieta Ctrl+Z: vuelve a su lugar. Los botones de arriba se apagan cuando no hay nada que deshacer o rehacer. Y `npm test`: las pruebas de `Historial` pasan.
 
 </Comprueba>
 
