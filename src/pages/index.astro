@@ -42,7 +42,7 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
         <div class="demo">
           <StepVisualizer id="demo" titulo="Dale a «Siguiente»" datos={pilaSaludar} fijarControles={false} />
 
-          <!-- Proyectos ya está abierta (se agregan de a uno); Librerías todavía no existe: su botón va tachado, con «Próximamente» -->
+          <!-- Proyectos y Librerías ya están abiertas: sus proyectos se agregan de a uno -->
           <div class="proximas">
             <section class="proxima abierta" style="--c: var(--lila)" aria-labelledby="proyectos-titulo">
               <p class="proxima-etq">¿Listo para construir?</p>
@@ -50,11 +50,11 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
               <p class="proxima-txt">30 aplicaciones completas, solo con JavaScript: de un generador de paletas a un tablero que funciona sin conexión. Paso a paso, con pistas y la solución.</p>
               <BotonSeccion texto="Ver proyectos" href="/proyectos" color="lila" icono="bloques" variante="grande" pronto={false} />
             </section>
-            <section class="proxima" style="--c: var(--naranja)" aria-labelledby="librerias-titulo">
+            <section class="proxima abierta" style="--c: var(--naranja)" aria-labelledby="librerias-titulo">
               <p class="proxima-etq">¿Y después?</p>
               <h2 id="librerias-titulo" class="proxima-tit">Librerías</h2>
               <p class="proxima-txt">10 proyectos con las librerías que se usan en el trabajo: Zod, Prisma, Socket.IO, Chart.js y más, con un servidor nativo y otro con Express.</p>
-              <BotonSeccion texto="Ver librerías" href="/librerias" color="naranja" icono="paquete" variante="grande" pronto />
+              <BotonSeccion texto="Ver librerías" href="/librerias" color="naranja" icono="paquete" variante="grande" pronto={false} />
             </section>
           </div>
         </div>

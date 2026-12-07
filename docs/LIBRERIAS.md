@@ -1,6 +1,6 @@
 # Plan: sección «Librerías»
 
-> Estado: **planificado, sin implementar.** En la navegación ya está el botón «Librerías» (tiza naranja), tachado y con el aviso «Próximamente».
+> Estado: **portada hecha (6-dic-2026), proyectos sin construir.** /librerias muestra los 10 proyectos en un bento por nivel, cada uno con «Próximamente», y el índice de las librerías. Los datos están en `src/data/librerias.ts`: al publicar un proyecto, se le pone `publicado: true`. El botón «Librerías» de la navegación y de la portada ya enlaza a la sección.
 > Es la continuación de [`PROYECTOS.md`](PROYECTOS.md): primero los 30 proyectos con JavaScript solo, después estos 10 con las librerías más usadas para hacer aplicaciones.
 
 ## 1. Objetivo

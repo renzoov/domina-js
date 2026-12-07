@@ -186,9 +186,9 @@ const imagenCompartir = new URL('/og.jpg', Astro.site).href;
             <a href="/temario" aria-current={ruta === '/temario' ? 'page' : undefined}>Temario</a>
             <a href="/glosario" aria-current={ruta === '/glosario' ? 'page' : undefined}>Glosario</a>
             <BotonRayosX variante="nav" actual={ruta === '/rayos-x'} />
-            <!-- Librerías todavía no existe: se muestra tachado, con «Próximamente» (plan en docs/LIBRERIAS.md) -->
+            <!-- Proyectos y Librerías: secciones propias; sus proyectos se publican de a uno (plan en docs/LIBRERIAS.md) -->
             <BotonSeccion texto="Proyectos" href="/proyectos" color="lila" icono="bloques" pronto={false} actual={ruta.startsWith('/proyectos')} />
-            <BotonSeccion texto="Librerías" href="/librerias" color="naranja" icono="paquete" pronto />
+            <BotonSeccion texto="Librerías" href="/librerias" color="naranja" icono="paquete" pronto={false} actual={ruta.startsWith('/librerias')} />
           </nav>
         </header>
         <main id="contenido" class="contenido" tabindex="-1">

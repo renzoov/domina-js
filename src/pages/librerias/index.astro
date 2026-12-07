@@ -1,0 +1,265 @@
+---
+// Portada de la sección Librerías: los 10 proyectos en una cuadrícula tipo bento, agrupados por nivel,
+// y al final el índice de las librerías (cada una lleva a los proyectos que la usan).
+// Es hermana de /proyectos: mismo armado, con el naranja de la sección.
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Subrayado from '../../components/Subrayado.astro';
+import { proyectosLib, NIVELES_LIB, LIBRERIAS, type NivelLib } from '../../data/librerias';
+
+const grupos = (Object.keys(NIVELES_LIB) as NivelLib[]).map((nivel) => {
+  const lista = proyectosLib.filter((p) => p.nivel === nivel);
+  return { nivel, ...NIVELES_LIB[nivel], lista, desde: lista[0].numero, hasta: lista.at(-1)!.numero };
+});
+// En qué proyectos aparece cada librería (Express: en todos los que tienen servidor)
+const dondeVa = (nombre: string) =>
+  proyectosLib.filter((p) => (nombre === 'Express' ? p.servidor : p.librerias.includes(nombre))).map((p) => p.numero);
+const nivelDe = (n: number) => proyectosLib.find((p) => p.numero === n)!.nivel;
+// Mientras un proyecto no tenga su guía, su tarjeta no es un enlace
+const etiqueta = (p: { publicado?: boolean }) => (p.publicado ? 'a' : 'div');
+---
+<BaseLayout sinBarra titulo="Librerías · domina-js" descripcion="10 proyectos con las librerías que se usan en el trabajo: Zod, Papa Parse, Leaflet, Chart.js, Socket.IO, Prisma y más. Primero lo nativo, después la librería, y los servidores con node:http y con Express.">
+  <div class="pj-pagina lb-pagina">
+    <header class="cab">
+      <p class="sello">¿Y después?</p>
+      <h1>Librerías</h1>
+      <Subrayado ancho={280} />
+      <p class="lead">En el trabajo casi nadie escribe todo desde cero: se apoya en <b>librerías probadas</b>. Son 10 proyectos con 24 de las más usadas para hacer aplicaciones. Son para después de los 30 proyectos con JavaScript solo, así que cada uno muestra qué te ahorra la librería, y cuándo <b>no</b> hace falta instalarla.</p>
+
+      <ol class="como" aria-label="Cómo funciona cada proyecto">
+        <li><span class="n" aria-hidden="true">1</span><span><b>Instala con npm.</b> Cada proyecto trae su <code>package.json</code> con las versiones fijas: <code>npm install</code> y la guía coincide con lo que tienes.</span></li>
+        <li><span class="n" aria-hidden="true">2</span><span><b>Primero lo nativo.</b> Qué problema resuelve cada librería, qué ya trae el lenguaje y su documentación oficial.</span></li>
+        <li><span class="n" aria-hidden="true">3</span><span><b>Construye y compara.</b> Paso a paso, con pistas y la solución. Los servidores, dos veces: con <code>node:http</code> y con Express.</span></li>
+      </ol>
+
+      <ul class="leyenda" aria-label="Proyectos por nivel">
+        {grupos.map((g) => (
+          <li style={`--c: var(--${g.color})`}><a href={`#${g.nivel}`}><i aria-hidden="true"></i>{`${g.lista.length} ${g.plural.toLowerCase()}`}</a></li>
+        ))}
+        <li style="--c: var(--naranja)"><a href="#indice"><i aria-hidden="true"></i>Las 24 librerías</a></li>
+      </ul>
+    </header>
+
+    {grupos.map((g) => (
+      <section class="grupo" id={g.nivel} style={`--c: var(--${g.color})`} aria-labelledby={`${g.nivel}-t`}>
+        <h2 id={`${g.nivel}-t`}>{g.nombre}<span class="rango">proyectos {g.desde} a {g.hasta} · {g.nota}</span></h2>
+        <ul class="bento" role="list">
+          {g.lista.map((p) => {
+            const T = etiqueta(p);
+            return (
+            <li class:list={['celda', p.tamano]} id={`proyecto-${p.numero}`}>
+              <T class:list={['pj', { pronto: !p.publicado }]} href={p.publicado ? `/librerias/${p.slug}` : undefined} data-libreria={p.slug}>
+                <span class="fantasma" aria-hidden="true">{String(p.numero).padStart(2, '0')}</span>
+                <span class="arriba">
+                  <span class="num"><span class="sr-only">Proyecto </span>{p.numero}</span>
+                  {p.servidor && <span class="node" title="Necesita Node: se hace con node:http y con Express">Node · Express</span>}
+                  {!p.publicado && <span class="aviso">Próximamente</span>}
+                </span>
+                <h3>{p.titulo}</h3>
+                <p class="resumen">{p.resumen}</p>
+                {p.puntos && <ul class="puntos">{p.puntos.map((t) => <li>{t}</li>)}</ul>}
+                <span class="libs"><span class="sr-only">Librerías: </span>{p.librerias.map((l) => <code>{l}</code>)}</span>
+              </T>
+            </li>
+          ); })}
+        </ul>
+      </section>
+    ))}
+
+    <section class="grupo indice" id="indice" style="--c: var(--naranja)" aria-labelledby="indice-t">
+      <h2 id="indice-t">Las 24 librerías<span class="rango">más Express, para los servidores · cada número lleva a su proyecto</span></h2>
+      <ul class="tabla" role="list">
+        {LIBRERIAS.map((l) => (
+          <li>
+            <code class="nombre">{l.nombre}</code>
+            <span class="para">{l.para}</span>
+            <span class="en">
+              <span class="sr-only">Se usa en los proyectos: </span>
+              {dondeVa(l.nombre).map((n) => <a href={`#proyecto-${n}`} style={`--c: var(--${NIVELES_LIB[nivelDe(n)].color})`}><span class="sr-only">Proyecto </span>{n}</a>)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  /* ── Cabecera ── */
+  .sello { margin: 0 0 8px; width: fit-content; font: 700 1.2rem/1 var(--hand); color: var(--naranja); transform: rotate(-2deg); }
+  h1 { margin: 0; font: 700 clamp(2.8rem, 5.4vw, 4.8rem) / 1 var(--hand); text-shadow: 0 0 3px rgba(236, 234, 226, 0.4); }
+  .lead { margin: 18px 0 0; max-width: 66ch; font-size: 1.12rem; line-height: 1.6; color: var(--chalk-70); }
+  .lead b { color: var(--chalk); }
+  .cab code, .como code {
+    padding: 1px 6px; font: 400 0.88em/1.4 var(--mono); color: var(--naranja);
+    background: var(--pozo); border-radius: var(--r-trazo);
+  }
+
+  .como {
+    list-style: none; margin: 36px 0 0; padding: 0;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 36px;
+    max-width: 1080px;
+  }
+  .como li { display: flex; gap: 14px; font-size: 0.98rem; line-height: 1.55; color: var(--chalk-70); }
+  .como b { color: var(--chalk); }
+  .como .n {
+    flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-top: -3px;
+    font: 700 1.25rem/1 var(--hand); color: var(--naranja);
+    border: 2px solid var(--naranja);
+    border-radius: 48% 52% 45% 55% / 55% 45% 52% 48%;
+  }
+
+  .leyenda { list-style: none; display: flex; flex-wrap: wrap; gap: 10px 12px; margin: 32px 0 0; padding: 0; }
+  .leyenda a {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 12px; font: 700 0.9rem/1 var(--read); color: var(--chalk-70); text-decoration: none;
+    border: 2px solid color-mix(in srgb, var(--c) 35%, transparent); border-radius: var(--r-chalk);
+    transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+  }
+  .leyenda a:hover, .leyenda a:focus-visible { color: var(--chalk); border-color: var(--c); }
+  .leyenda i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
+
+  /* ── Grupos por nivel ── */
+  .grupo { margin-top: 72px; scroll-margin-top: 24px; }
+  h2 {
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px;
+    margin: 0 0 22px; padding-bottom: 10px;
+    font: 700 clamp(1.9rem, 3vw, 2.5rem) / 1 var(--hand); color: var(--c);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--c) 35%, transparent);
+    border-bottom: 2px dashed color-mix(in srgb, var(--c) 30%, transparent);
+  }
+  .rango { font: 400 0.95rem/1.3 var(--read); color: var(--chalk-70); text-shadow: none; }
+
+  /* ── Bento: 12 columnas. El destacado ocupa 6 columnas y 2 filas; a su lado van dos anchos ── */
+  .bento {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: minmax(196px, auto);
+    grid-auto-flow: row dense;
+    gap: 18px;
+  }
+  .celda { display: flex; grid-column: span 4; scroll-margin-top: 24px; }
+  .destacado { grid-column: 1 / span 6; grid-row: span 2; }
+  .ancho { grid-column: span 6; }
+  .tercio { grid-column: span 4; }
+
+  /* ── Tarjeta ── */
+  .pj {
+    position: relative; isolation: isolate; overflow: hidden;
+    flex: 1; display: flex; flex-direction: column; gap: 10px;
+    padding: 18px 20px 20px;
+    color: var(--chalk); text-decoration: none;
+    background:
+      radial-gradient(110% 90% at 100% 0%, color-mix(in srgb, var(--c) 7%, transparent), transparent 60%),
+      var(--board-lo);
+    border: 2px solid color-mix(in srgb, var(--c) 32%, transparent);
+    border-radius: var(--r-chalk);
+    transition: transform 200ms var(--ease-out), border-color 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+  }
+  a.pj:hover, a.pj:focus-visible {
+    transform: translateY(-3px);
+    border-color: color-mix(in srgb, var(--c) 80%, transparent);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35), 0 0 18px color-mix(in srgb, var(--c) 14%, transparent);
+  }
+  a.pj:focus-visible { outline: 3px solid var(--y); outline-offset: 3px; }
+  /* Al llegar desde el índice, la tarjeta se ilumina un momento */
+  .celda:target .pj { border-color: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent), 0 0 24px color-mix(in srgb, var(--c) 22%, transparent); }
+
+  .fantasma {
+    position: absolute; z-index: -1; right: 14px; top: 6px;
+    font: 700 6.5rem/1 var(--hand); color: var(--c); opacity: 0.07;
+    pointer-events: none; user-select: none;
+  }
+  .arriba { display: flex; align-items: center; gap: 10px; }
+  .num {
+    display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0 4px;
+    font: 700 1.25rem/1 var(--hand); color: var(--c);
+    border: 2px solid var(--c);
+    border-radius: 48% 52% 45% 55% / 55% 45% 52% 48%;
+  }
+  .node {
+    padding: 3px 8px; font: 400 0.75rem/1.2 var(--mono); color: var(--lima);
+    border: 1px solid color-mix(in srgb, var(--lima) 45%, transparent); border-radius: var(--r-trazo);
+  }
+  /* Todavía sin guía: borde discontinuo, sin enlace y con «Próximamente», como en /proyectos */
+  .pronto { border-style: dashed; border-color: color-mix(in srgb, var(--c) 24%, transparent); cursor: not-allowed; }
+  .pronto h3 { color: var(--chalk-70); }
+  .pronto .num { opacity: 0.75; }
+  .aviso {
+    margin-left: auto; padding: 3px 9px;
+    font: 700 0.78rem/1.2 var(--read); color: var(--pink);
+    border: 1px dashed color-mix(in srgb, var(--pink) 55%, transparent); border-radius: var(--r-trazo);
+    transform: rotate(-2deg);
+  }
+
+  h3 { margin: 4px 0 0; font: 700 1.5rem/1.1 var(--hand); text-wrap: balance; }
+  .resumen { flex: 1; margin: 0; font-size: 0.96rem; line-height: 1.5; color: var(--chalk-70); }
+  /* Las librerías: etiquetas con el nombre del paquete, en el color del nivel */
+  .libs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .libs code {
+    padding: 4px 9px; font: 400 0.8rem/1.3 var(--mono); color: var(--c);
+    background: var(--pozo); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); border-radius: var(--r-trazo);
+  }
+  .pronto .libs code { color: color-mix(in srgb, var(--c) 80%, var(--chalk-70)); }
+
+  /* Destacado: más aire, letra más grande y lo que hace la aplicación */
+  .destacado .pj { padding: 26px 28px 28px; gap: 14px; }
+  .destacado h3 { font-size: clamp(1.9rem, 2.6vw, 2.5rem); max-width: 14ch; }
+  .destacado .resumen { flex: 0 1 auto; font-size: 1.08rem; max-width: 42ch; }
+  .destacado .libs { margin-top: auto; }
+  .destacado .fantasma { font-size: 13rem; right: 22px; top: -6px; opacity: 0.08; }
+  .destacado .num { min-width: 44px; height: 44px; font-size: 1.5rem; }
+  .puntos { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 10px; max-width: 46ch; }
+  .puntos li { position: relative; padding-left: 28px; font-size: 1rem; line-height: 1.45; color: var(--chalk); }
+  .puntos li::before {
+    content: ''; position: absolute; left: 2px; top: 0.3em; width: 14px; height: 8px;
+    border-left: 2.5px solid var(--c); border-bottom: 2.5px solid var(--c);
+    transform: rotate(-45deg); filter: url(#tiza);
+  }
+
+  /* ── Índice de librerías: tres columnas de renglones, como una lista escrita en la pizarra ── */
+  .tabla {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 36px;
+  }
+  .tabla li {
+    display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 4px 12px;
+    padding: 11px 2px; border-bottom: 1px dashed var(--chalk-08);
+  }
+  .nombre { font: 400 0.95rem/1.3 var(--mono); color: var(--naranja); }
+  .para { min-width: 0; font-size: 0.92rem; line-height: 1.35; color: var(--chalk-70); }
+  .en { display: flex; gap: 6px; }
+  .en a {
+    display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 3px;
+    font: 700 1rem/1 var(--hand); color: var(--c); text-decoration: none;
+    border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
+    border-radius: 48% 52% 45% 55% / 55% 45% 52% 48%;
+    transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+  }
+  .en a:hover { border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
+  .en a:focus-visible { outline: 3px solid var(--y); outline-offset: 2px; }
+
+  /* ── Tableta: 6 columnas ── */
+  @media (max-width: 1100px) {
+    .bento { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .celda, .ancho { grid-column: span 3; }
+    .tercio { grid-column: span 2; }
+    .destacado { grid-column: 1 / -1; grid-row: auto; }
+    .destacado .fantasma { font-size: 9rem; }
+    .como { grid-template-columns: minmax(0, 1fr); max-width: 60ch; }
+    .tabla { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    .tercio { grid-column: span 3; }
+  }
+  /* ── Teléfono: una sola columna, en orden ── */
+  @media (max-width: 720px) {
+    .bento { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+    .celda, .ancho, .tercio, .destacado { grid-column: 1 / -1; }
+    .grupo { margin-top: 56px; }
+    .tabla { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pj, .en a { transition: none; }
+    a.pj:hover, a.pj:focus-visible { transform: none; }
+  }
+</style>

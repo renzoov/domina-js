@@ -14,6 +14,7 @@ export const GET: APIRoute = async ({ site }) => {
     '/glosario',
     '/rayos-x',
     '/proyectos',
+    '/librerias',
     ...proyectos.map((p) => `/proyectos/${p.data.slug}`),
     ...lecciones.map((l) => `/${l.data.seccion}/${l.data.tema}`),
     ...retos.map((r) => `/${claveReto(r.data.seccion)}`),
