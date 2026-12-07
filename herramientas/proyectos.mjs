@@ -83,11 +83,11 @@ más nuevo. Desde esta carpeta, en una terminal, corre \`node tinta.js --ayuda\`
 \`npm run build\` arma el sitio en sitio/, y desde el paso 11, \`npm run servir\` lo muestra en http://localhost:4000.`;
 
 // Con un Service Worker (public/sw.js, en el 30), la versión armada es la que funciona sin conexión
-const ABRIR_VITE = (conSw) => `Este proyecto se arma con Vite y está escrito en TypeScript: necesitas Node 20.19 o más nuevo.
+const ABRIR_VITE = (conSw, pruebasPropias = false) => `Este proyecto se arma con Vite y está escrito en TypeScript: necesitas Node 20.19 o más nuevo.
 Desde esta carpeta, en una terminal, corre \`npm install\` (una sola vez) y después:
 
 - \`npm run dev\`: abre la app en http://localhost:5173 y la recarga cada vez que guardas.
-- \`npm test\`: corre las pruebas de Vitest (los archivos \`.test.ts\`, que ya están hechos).
+- \`npm test\`: corre las pruebas de Vitest (los archivos \`.test.ts\`${pruebasPropias ? ': algunas las escribes tú' : ', que ya están hechos'}).
 - \`npm run revisar\`: revisa los tipos (tsc) y el estilo (ESLint), y corre las pruebas.
 - \`npm run build\` y \`npm run preview\`: arman la versión final en \`dist/\` y la muestran.${conSw ? ` Ahí funciona
   el Service Worker: puedes probar la app sin conexión e instalarla.` : ''}`;
@@ -104,9 +104,11 @@ en la terminal, \`node servidor.js\`, y abre la dirección que te muestra. Neces
 
 const LEEME_INICIAL = (titulo, slug, carpeta, lista, modulos, desdeMain = 4, conSw = false) => {
   const nombres = new Intl.ListFormat('es').format(lista.map((a) => `\`${a}\``));
+  // En un proyecto de pruebas (Librerías 6), algunas pruebas son pasos: las escribe quien sigue la guía
+  const pruebasPropias = lista.some((a) => /\.test\.ts$/.test(a));
   return `# ${titulo}: el punto de partida
 
-${modulos === 'cli' ? 'Las plantillas, los estilos y los posts ya están hechos' : modulos === 'vite' ? 'El HTML, el CSS, los datos de ejemplo y las pruebas ya están hechos' : 'El HTML y el CSS ya están hechos'}. Tú escribes el ${modulos === 'vite' ? 'código' : 'JavaScript'} en ${nombres}, paso a paso,
+${modulos === 'cli' ? 'Las plantillas, los estilos y los posts ya están hechos' : modulos === 'vite' ? (pruebasPropias ? 'El HTML, el CSS, los datos de ejemplo y parte de las pruebas ya están hechos' : 'El HTML, el CSS, los datos de ejemplo y las pruebas ya están hechos') : 'El HTML y el CSS ya están hechos'}. Tú escribes el ${modulos === 'vite' ? 'código' : 'JavaScript'} en ${nombres}, paso a paso,
 siguiendo la guía: https://domina-js.pages.dev/${slug}
 
 ${modulos === 'servidor' || modulos === 'cli' ? `Así queda cuando lo terminas: la carpeta \`final/\` del proyecto terminado. No tiene demo en línea, porque\nes ${modulos === 'cli' ? 'un comando' : 'un servidor'}: corre en tu computadora.` : `Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/final/`}
@@ -114,7 +116,7 @@ ${modulos === 'servidor' || modulos === 'cli' ? `Así queda cuando lo terminas: 
 Cada paso tiene su lugar en ${lista.length > 1 ? 'su archivo' : nombres}, entre \`// PASO n\` y \`// FIN PASO n\`.${modulos === 'vite' ? `
 Además, desde el paso ${desdeMain}, cada paso agrega unas líneas en \`src/main.ts\`, que junta todo: la guía te dice cuáles.` : ''}
 
-${modulos === 'vite' ? ABRIR_VITE(conSw) : modulos === 'cli' ? ABRIR_CLI : modulos === 'servidor' ? ABRIR_SERVIDOR : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'vite' ? ABRIR_VITE(conSw, pruebasPropias) : modulos === 'cli' ? ABRIR_CLI : modulos === 'servidor' ? ABRIR_SERVIDOR : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 };
 

@@ -62,7 +62,7 @@ export const proyectosLib: ProyectoLib[] = [
     librerias: ['axios', 'Chart.js'], publicado: true },
   { numero: 6, slug: 'pruebas-sin-internet', titulo: 'Pruebas sin internet', nivel: 'intermedio', tamano: 'tercio',
     resumen: 'Pruebas del panel del clima sin la API real: respuestas normales, errores, lentitud y datos vacíos.',
-    librerias: ['MSW'] },
+    librerias: ['MSW'], publicado: true },
 
   // ── Avanzado ──
   { numero: 7, slug: 'chat-con-salas', titulo: 'Chat con salas', nivel: 'avanzado', tamano: 'ancho', servidor: true,

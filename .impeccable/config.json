@@ -704,6 +704,24 @@
         ],
         "createdAt": "2026-12-07T17:17:44.534Z",
         "reason": "falso positivo: los tamaños están en src/estilos.css, que carga main.ts, y el detector no lo lee (h1 hasta 64px, títulos de tarjeta 20px, texto 15px)"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "proyectos/librerias/06-pruebas-sin-internet/final/index.html"
+        ],
+        "createdAt": "2026-12-07T18:51:59.950Z",
+        "reason": "El título grande del panel (¿Llevo paraguas?, 38px) lo escribe panel.ts; el HTML estático solo tiene el h1 de 28px y textos chicos. Igual que el proyecto 5."
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "proyectos/librerias/06-pruebas-sin-internet/inicial/index.html"
+        ],
+        "createdAt": "2026-12-07T18:52:00.167Z",
+        "reason": "El título grande del panel (¿Llevo paraguas?, 38px) lo escribe panel.ts; el HTML estático solo tiene el h1 de 28px y textos chicos. Igual que el proyecto 5."
       }
     ]
   }

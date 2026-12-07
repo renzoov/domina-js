@@ -278,7 +278,8 @@ export async function archivosDePasos(dirFinal) {
   // También en subcarpetas (publico/app.js, cuando el servidor solo entrega esa carpeta), con «/» siempre
   const candidatos = readdirSync(dirFinal, { recursive: true })
     .map((n) => n.replaceAll('\\', '/'))
-    .filter((n) => /\.(js|ts)$/.test(n) && !/\.(test|config)\.ts$|\.d\.ts$/.test(n) && !/(^|\/)(node_modules|dist)\//.test(n))
+    // Los .test.ts también: en un proyecto de pruebas (Librerías 6), las pruebas son lo que se escribe
+    .filter((n) => /\.(js|ts)$/.test(n) && !/\.config\.ts$|\.d\.ts$/.test(n) && !/(^|\/)(node_modules|dist)\//.test(n))
     .sort((a, b) => (a === 'app.js' ? -1 : b === 'app.js' ? 1 : a.localeCompare(b)));
   // Con un bloque de algún paso, o con un arranque que crece paso a paso (el main.ts de un proyecto con Vite)
   const con = candidatos.filter((n) => /^\/\/ (PASO \d+:|ARRANQUE \(desde el PASO)/m.test(readFileSync(join(dirFinal, n), 'utf8')));

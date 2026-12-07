@@ -1,0 +1,358 @@
+---
+slug: pruebas-sin-internet
+carpeta: librerias/06-pruebas-sin-internet
+horas: 4
+intro: '<b>El doble.</b> El panel del clima del proyecto 5, probado sin la API real. <b>MSW</b> se mete entre tu código y la red, y contesta en lugar de Open-Meteo con el escenario que elijas: la respuesta normal, un 400, un 500, una respuesta muy lenta, datos vacíos o sin conexión. Los mismos handlers sirven para las pruebas de Vitest y para la página, donde cambias de escenario y miras cómo reacciona el panel. <b>El panel, el HTML, el CSS y las pruebas de los handlers ya están hechos</b>: tú escribes los handlers, las otras pruebas y los dos arranques de MSW, en 10 pasos.'
+lecciones: [herramientas/testing, herramientas/vite, herramientas/typescript, navegador/fetch, navegador/service-workers, navegador/accesibilidad, asincronia/abortcontroller, control-de-flujo/errores-y-excepciones]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+import Oficial from '../../components/Oficial.astro';
+
+## Lo nuevo de este proyecto
+
+### Probar lo que depende de otro
+
+En el proyecto 5, el panel le pide el pronóstico a Open-Meteo. Si las pruebas también se lo piden, tienen tres problemas:
+
+- **Sin internet, fallan**, aunque tu código esté bien.
+- **Los datos cambian cada día**: no se puede escribir «el lunes llueve 100 %».
+- **Los errores no se pueden pedir**: Open-Meteo casi nunca se cae, ni tarda 10 segundos. ¿Cómo pruebas que el panel avisa cuando pasa?
+
+En el proyecto 5, las pruebas de `api.ts` cambiaban `fetch` y el adaptador de axios por funciones de mentira. Funciona, pero cada prueba sabe **cómo** pide el código: si mañana cambias fetch por axios, hay que reescribirlas.
+
+### MSW: un doble de la API
+
+**MSW** (*Mock Service Worker*) no toca tu código. Se pone **entre tu código y la red**: el pedido sale como siempre, con fetch o con axios, y MSW lo atiende antes de que llegue a internet. Lo que contesta lo describes con **handlers**:
+
+```ts
+import { http, HttpResponse } from 'msw';
+
+// a cualquier GET a esa dirección, contesta este JSON
+http.get('https://api.open-meteo.com/v1/forecast', () => HttpResponse.json(cusco));
+```
+
+Para tu código, la respuesta llegó de Open-Meteo. Por eso los mismos handlers sirven en dos lugares:
+
+- **En las pruebas**, en Node, con `setupServer()`: MSW atiende los pedidos de fetch y de axios.
+- **En el navegador**, con `setupWorker()`: un **Service Worker** ([Service Workers](/navegador/service-workers)) ve pasar cada pedido de la página. Sirve para trabajar sin la API, o con un escenario que no puedes provocar.
+
+### Probar como una persona
+
+Para probar el panel entero, este proyecto usa **jsdom**, un navegador de mentira hecho en JavaScript (hay `document` y eventos, pero nada se dibuja), y **Testing Library**, que busca en la página **como una persona**: el botón que se llama «Reintentar», el aviso, la imagen que dice «Cusco: probabilidad de lluvia…». No busca clases ni ids. Si la prueba encuentra algo por su rol y su nombre, un lector de pantalla también ([Accesibilidad](/navegador/accesibilidad)).
+
+<Oficial enlaces={[{ nombre: 'MSW', url: 'https://mswjs.io/docs' }, { nombre: 'Testing Library', url: 'https://testing-library.com/docs/dom-testing-library/intro' }, { nombre: 'Vitest', url: 'https://vitest.dev/guide/' }]} />
+
+### Los archivos del proyecto
+
+```
+src/
+  ciudades.ts, clima.ts, api.ts, graficos.ts   del proyecto 5, ya hechos
+  panel.ts            el panel «¿Llevo paraguas?», con sus cuatro estados
+  panel.test.ts       el panel en cada escenario, con Testing Library   ← panel, mocks
+  api.test.ts         fetch y axios contra cada escenario               ← api, mocks
+  vista.ts            la lista de escenarios, el código y el registro, ya hecha
+  main.ts             arranca la página                                 ← todos
+  mocks/
+    cusco.json        una respuesta real de Open-Meteo, guardada
+    handlers.ts       los seis escenarios
+    handlers.test.ts  las pruebas de los handlers, ya hechas
+    servidor.ts       MSW en Node, para las pruebas                     ← handlers
+    navegador.ts      MSW en el navegador                               ← handlers
+public/
+  mockServiceWorker.js   el Service Worker de MSW: no se toca
+```
+
+En este proyecto, **algunas pruebas las escribes tú**: son el centro de lo que aprendes. Desde el paso 7, cada paso tiene su bloque y, a veces, **unas líneas en `main.ts`**.
+
+## Antes de empezar
+
+1. **Necesitas Node 20.19 o más nuevo** (`node --version`). Internet solo hace falta para `npm install` y para el paso 7.
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **En una terminal, en esa carpeta, corre `npm install`.** Baja MSW, Testing Library, jsdom, Vite, Vitest y lo demás a `node_modules/`, con la versión fija ([npm y dependencias](/herramientas/npm)).
+4. **Corre `npm run dev`** y abre http://localhost:5173. Están el título, el camino del medio y los títulos de la derecha, pero vacíos. Déjalo corriendo.
+
+`public/mockServiceWorker.js` ya está. Lo pone MSW con `npx msw init public`, y no se escribe a mano: si un día actualizas MSW, ese comando lo pone al día.
+
+<Nota tipo="consejo">
+**En `inicial/`, `npm run tipos` da errores**: las pruebas importan cosas que todavía no escribiste. Es normal, y se van yendo paso a paso. `npm run dev` funciona igual, porque Vite no revisa los tipos.
+</Nota>
+
+## El paso a paso
+
+### Parte A: la red de mentira
+
+<Paso n={1} proyecto="librerias/06-pruebas-sin-internet" slug="pruebas-sin-internet" prefijo="libreria">
+
+En **`src/mocks/handlers.ts`**, el primer handler: **`normal`**. `http.get(url, resolver)` atiende los `GET` a esa dirección, y el **resolver** es la función que devuelve la respuesta. MSW compara **la dirección sin lo que va después del `?`**: el mismo handler contesta a Cusco, a Tokio y a cualquier parámetro.
+
+`HttpResponse.json(cusco)` arma la respuesta como la de verdad: el cuerpo en JSON, el status 200 y el encabezado `Content-Type`. `cusco.json` es **una respuesta real** de Open-Meteo, guardada. Así los datos de las pruebas no cambian cada día, y una prueba puede decir «el lunes, 100 %».
+
+<Comprueba>
+
+`npx vitest run src/mocks/handlers.test.ts -t "paso 1"` pasa. Esas pruebas no usan la red: `getResponse()` de MSW le pasa un pedido a una lista de handlers y devuelve lo que contestarían.
+
+</Comprueba>
+
+<Pistas>
+
+- `import cusco from './cusco.json'`: Vite y TypeScript (con `resolveJsonModule`, en `tsconfig.json`) leen un JSON como un objeto.
+- Si quieres guardar otra ciudad, pega la URL del proyecto 5 en el navegador y guarda lo que contesta.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="librerias/06-pruebas-sin-internet" slug="pruebas-sin-internet" prefijo="libreria">
+
+Tres maneras de fallar, cada una con su handler:
+
+| Handler | Qué contesta | Cómo |
+| --- | --- | --- |
+| `invalido` | **400**, con el motivo en el cuerpo, como Open-Meteo cuando le pides 30 días | `HttpResponse.json(cuerpo, { status: 400 })` |
+| `caido` | **500**, sin cuerpo | `new HttpResponse(null, { status: 500, … })` |
+| `sinRed` | **nada**: la conexión se corta | `HttpResponse.error()` |
+
+`HttpResponse.error()` no es una respuesta con un status malo: es **como si no hubiera red**. fetch lanza un `TypeError`, y axios, un error de red. Con un 500, en cambio, el servidor sí contestó.
+
+<Comprueba>
+
+`npx vitest run src/mocks/handlers.test.ts -t "paso 2"` pasa.
+
+</Comprueba>
+
+<Pistas>
+
+- El `reason` del 400 es el mensaje exacto de Open-Meteo: el panel lo muestra, y así se ve igual que con la API de verdad.
+- `statusText: 'Internal Server Error'` es el texto que acompaña al status. Sin cuerpo, el panel muestra ese.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="librerias/06-pruebas-sin-internet" slug="pruebas-sin-internet" prefijo="libreria">
+
+Los dos casos que no son errores, pero que el panel tiene que manejar:
+
+- **`lento`**: el resolver es `async`, y `await delay(10_000)` espera **10 segundos** antes de contestar. El panel deja de esperar a los 8: así se prueba su tiempo máximo.
+- **`vacio`**: Open-Meteo contesta bien (200), pero **sin días**. `{ ...cusco, daily: … }` copia la respuesta de Cusco y cambia solo los días.
+
+**`ESCENARIOS`** junta los seis, cada uno con un `id` (el nombre de su handler), un título y un dato corto. Es la lista de la derecha de la página, en ese orden.
+
+<Comprueba>
+
+`npx vitest run src/mocks/handlers.test.ts -t "paso 3"` pasa.
+
+</Comprueba>
+
+<Pistas>
+
+- `10_000` es `10000`: el guion bajo solo ayuda a leer el número.
+- `delay()` sin número espera un tiempo al azar, corto, como una red de verdad.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: pruebas en Node
+
+<Paso n={4} proyecto="librerias/06-pruebas-sin-internet" slug="pruebas-sin-internet" prefijo="libreria">
+
+En **`src/mocks/servidor.ts`**, MSW para las pruebas. `setupServer(normal)` **no levanta ningún servidor**: se mete entre tu código y la red de Node. Cuando fetch o axios piden algo, MSW lo ve antes de que salga.
+
+Vitest corre este archivo antes de cada archivo de pruebas, porque está en **`setupFiles`** (en `vite.config.ts`). Los tres «ganchos» de Vitest manejan a MSW:
+
+- **`beforeAll`**: `listen()` lo prende. Con **`onUnhandledFrame: 'error'`**, un pedido que ningún handler atiende **falla**, en vez de salir a internet sin que te enteres.
+- **`afterEach`**: `resetHandlers()` saca lo que una prueba agregó, y la siguiente empieza con el escenario normal.
+- **`afterAll`**: `close()` lo apaga.
+
+<Comprueba>
+
+`npx vitest run src/mocks/handlers.test.ts -t "paso 4"` pasa: un `fetch` a Open-Meteo recibe los datos guardados, y uno a `example.com` falla.
+
+</Comprueba>
+
+<Pistas>
+
+- Sin `resetHandlers()`, el escenario de una prueba **se filtra** a la siguiente, y las pruebas pasan o fallan según el orden. Es de los errores más difíciles de encontrar.
+- En versiones viejas de MSW, la opción se llamaba `onUnhandledRequest`. Ahora es `onUnhandledFrame`: un *frame* puede ser un pedido o una conexión de WebSocket.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="librerias/06-pruebas-sin-internet" slug="pruebas-sin-internet" prefijo="libreria">
+
+Tus primeras pruebas, en **`src/api.test.ts`**. Prueban `pedirConFetch` y `pedirConAxios` del proyecto 5, que **no cambian nada**: siguen pidiéndole a `https://api.open-meteo.com`.
+
+**`describe.each()`** repite el mismo grupo con cada fila de la tabla: una vez con fetch y otra con axios. **`servidor.use(invalido)`** agrega un handler **solo para esa prueba**: va primero en la lista, así que gana.
+
+**`rejects.toMatchObject()`** revisa que la promesa falle **con un error que tenga esas propiedades**. Las dos maneras tienen que fallar igual, con el mismo `ErrorClima`, aunque fetch y axios lancen errores muy distintos. Eso es lo que prometía el proyecto 5, y ahora está probado.
+
+<Comprueba>
+
+`npx vitest run src/api.test.ts -t "paso 5"` pasa: 8 pruebas, 4 con cada manera. Desconecta el wifi y vuelve a correrlas: pasan igual.
+
+</Comprueba>
+
+<Pistas>
+
+- `expect.stringContaining('Forecast days is invalid')` dentro de `toMatchObject`: el mensaje solo tiene que **contener** eso.
+- Prueba romperlo: en `api.ts`, dentro de `pedirConFetch`, borra el `if (!res.ok)`. Las pruebas del 400 y del 500 con fetch fallan, y las de axios no. Vuelve a ponerlo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="librerias/06-pruebas-sin-internet" slug="pruebas-sin-internet" prefijo="libreria">
+
+Tres pruebas más, con las dos maneras:
+
+- **Lento**: el handler tarda 10 segundos, y la prueba **no espera tanto**. Le da al pedido un tiempo máximo de 50 ms y revisa que se corte con un error de `tiempo`. Así se prueba el corte en un instante.
+- **Vacío**: el pedido **no falla**, pero `aDias()` da una lista vacía.
+- **Lo que se pidió**: un handler hecho en la prueba que **mira el pedido**. El resolver recibe `{ request }`, el `Request` que llegó, y con `new URL(request.url)` se leen sus parámetros. Después, la prueba revisa que se hayan pedido las coordenadas de Cusco, la zona horaria y 7 días.
+
+<Comprueba>
+
+`npx vitest run src/api.test.ts -t "paso 6"` pasa. Todo `api.test.ts` corre en un instante, aunque hay un escenario de 10 segundos.
+
+</Comprueba>
+
+<Pistas>
+
+- `let pedido: URL | undefined` va **afuera** del handler: el handler lo llena, y la prueba lo lee después del `await`.
+- Ese handler también sirve para POST: `await request.json()` lee el cuerpo que mandó tu código.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: el panel y sus pruebas
+
+<Paso n={7} proyecto="librerias/06-pruebas-sin-internet" slug="pruebas-sin-internet" prefijo="libreria">
+
+En **`src/panel.ts`**, **`montarPanel(raiz, ciudad)`** escribe el panel dentro de cualquier elemento y devuelve **`cargar()`**. Que se monte en un elemento cualquiera es lo que permite probarlo: en la página va en `#panel`, y en una prueba, en un `<div>` suelto.
+
+El panel pasa por **cuatro estados**, y cada uno se ve, y **se lee**, distinto:
+
+| Estado | Qué se ve | Qué lee un lector de pantalla |
+| --- | --- | --- |
+| esperando | una rueda y los segundos | `aria-busy="true"`, y un aviso con `role="status"` |
+| con datos | el veredicto, la semana y el gráfico | el `aria-label` del canvas, con los 7 números |
+| vacío | «Sin días para mostrar» | el mismo aviso, con `role="status"` |
+| con error | el mensaje y **Reintentar** | un aviso con `role="alert"`, que se lee apenas aparece |
+
+En **`main.ts`**, el arranque: el panel de Cusco, que carga apenas abre la página.
+
+<Comprueba>
+
+La página muestra el panel con el pronóstico **de verdad** de Cusco: todavía no hay MSW en el navegador. Con las DevTools en *Network*, el pedido va a `api.open-meteo.com`.
+
+</Comprueba>
+
+<Pistas>
+
+- `raiz.dataset.estado` (`data-estado` en el HTML) no es para el CSS: es para mirarlo en las DevTools y en las pruebas.
+- El texto del veredicto y los días se arman con nodos y `textContent`: nada de lo que llega se lee como HTML.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="librerias/06-pruebas-sin-internet" slug="pruebas-sin-internet" prefijo="libreria">
+
+En **`src/panel.test.ts`**, el panel entero en cada escenario. La primera línea, `// @vitest-environment jsdom`, hace que este archivo corra en **jsdom**. jsdom no dibuja, así que Chart.js no puede crear el gráfico: **`vi.mock('./graficos', …)`** cambia ese módulo por uno de mentira con las mismas funciones. El resto del panel es el de verdad.
+
+`montar()` arma el panel en un `<div>`, empieza a cargar y devuelve las consultas de Testing Library **para ese `<div>`** (`within`). Hay tres clases:
+
+- **`getBy…`** busca ahora, y falla si no está.
+- **`findBy…`** **espera** a que aparezca, hasta un segundo: para lo que llega después del pedido.
+- **`queryBy…`** devuelve `null` si no está: para revisar que algo **no** aparezca.
+
+La prueba de **Reintentar** usa un handler con **`{ once: true }`**: contesta una sola vez y después se va. El primer pedido se encuentra sin red, y el segundo, con el escenario normal. **`userEvent`** hace el clic como una persona: con todos los eventos de un clic de verdad.
+
+<Comprueba>
+
+`npx vitest run src/panel.test.ts -t "paso 8"` pasa: 7 pruebas. Prueba romper el panel: en `panel.ts`, cambia `'alert'` por `'status'` en el aviso de error. Cuatro pruebas fallan, y el mensaje dice que no hay ningún elemento con el rol `alert`. Para el lector de pantalla, ese error ya no se anuncia apenas aparece. Vuelve a ponerlo.
+
+</Comprueba>
+
+<Pistas>
+
+- El panel usa fetch, y no axios, a propósito: en jsdom, axios pide con el `XMLHttpRequest` de jsdom, que MSW no ve. Las dos maneras ya están probadas en Node, en `api.test.ts`.
+- Si `findByRole` no encuentra nada, Testing Library imprime la página entera con sus roles. Es la mejor pista para saber qué ve la prueba.
+
+</Pistas>
+
+</Paso>
+
+### Parte D: el doble, en la página
+
+<Paso n={9} proyecto="librerias/06-pruebas-sin-internet" slug="pruebas-sin-internet" prefijo="libreria">
+
+En **`src/mocks/navegador.ts`**, MSW en el navegador: **`setupWorker(normal)`**, con el mismo handler que las pruebas. **`worker.start()`** registra el Service Worker y **espera a que esté listo**:
+
+- **`serviceWorker.url`**: dónde está `mockServiceWorker.js`. Con `import.meta.env.BASE_URL`, lo encuentra aunque la página no esté en la raíz del sitio.
+- **`onUnhandledFrame: 'bypass'`**: lo que ningún handler atiende (el CSS, las fuentes) sigue de largo, en silencio. En las pruebas era `'error'`, pero la página sí necesita bajar sus propios archivos.
+
+En **`main.ts`**, **`await arrancarMocks()`** va **antes** de cargar el panel. Si no, el primer pedido sale a internet antes de que MSW esté listo.
+
+<Comprueba>
+
+Recarga la página. En la consola, MSW dice *Mocking enabled*, y el panel muestra la semana guardada: lunes 7, 100 %. En *Network*, el pedido a Open-Meteo aparece contestado por el Service Worker, y en *Application → Service workers* está `mockServiceWorker.js`. Desconecta el wifi y recarga: el panel funciona igual.
+
+</Comprueba>
+
+<Pistas>
+
+- En un proyecto de verdad, esto va dentro de `if (import.meta.env.DEV)`: solo en desarrollo, y la versión publicada usa la API real. Acá queda también en la publicada, porque la página es justamente para ver a MSW trabajando.
+- Un Service Worker solo funciona con `https` o en `localhost`. Por eso `npm run dev` anda, y abrir `index.html` con doble clic no.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="librerias/06-pruebas-sin-internet" slug="pruebas-sin-internet" prefijo="libreria">
+
+Los escenarios, en la página. En **`navegador.ts`**:
+
+- **`elegir()`** cambia la red de mentira: `resetHandlers(handler)` **reemplaza la lista entera** por ese handler. El escenario queda en la dirección (`?escenario=invalido`) con `history.replaceState`, así que si recargas o compartes el enlace, abre igual.
+- **`alPedir()`** avisa de cada pedido con los **eventos de MSW**: `request:start` (salió un pedido), `request:match` (un handler lo atiende) y `response:mocked` o `response:bypass` (llegó la respuesta). Todos llevan el mismo `requestId`. Se filtran por la dirección, porque los archivos de la página también pasan por ahí.
+
+En **`main.ts`**, la lista de escenarios: cada botón elige su escenario, lo marca, muestra su handler y vuelve a cargar. `vista.ts`, ya hecho, dibuja la lista, el registro y el paquete que choca contra el tope.
+
+<Comprueba>
+
+Elige **Pedido inválido**: el panel avisa *El servidor contestó 400: Forecast days is invalid…*, abajo aparece el handler tal como está en `handlers.ts`, y el registro anota `400 · MSW`. Prueba **Muy lento**: los segundos corren, el panel se corta a los 8, y MSW contesta igual a los 10, como dice el registro. **Datos vacíos**: el panel no avisa ningún error, porque no lo hay. Recarga con `?escenario=sinRed` en la dirección. `npm run revisar` pasa entero.
+
+</Comprueba>
+
+<Pistas>
+
+- La consola dice *Failed to load resource: 400*: lo escribe el navegador, porque para él la respuesta es de verdad. No es un error de la página.
+- `worker.use(handler)` también sirve, pero **agrega** un handler adelante. `resetHandlers(handler)` empieza de cero: así no se acumulan los que elegiste antes.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- Por qué una prueba **no debe depender de internet**, y cómo **MSW** contesta en lugar de la API, sin tocar tu código.
+- A escribir **handlers**: `http.get()`, `HttpResponse.json()` con un status, una respuesta sin cuerpo, `HttpResponse.error()`, `delay()` y handlers que **miran el pedido**.
+- A usar MSW en las pruebas con **`setupServer()`**: `listen()`, `use()`, `resetHandlers()`, `{ once: true }` y `onUnhandledFrame: 'error'`.
+- A repetir pruebas con **`describe.each()`**, revisar errores con **`rejects.toMatchObject()`** y cambiar un módulo con **`vi.mock()`**.
+- A probar la página **como una persona**, con **Testing Library** en jsdom: buscar por rol y por nombre, con `getBy`, `findBy` y `queryBy`, y hacer clics con `userEvent`.
+- A usar los **mismos handlers** en el navegador, con **`setupWorker()`** y un Service Worker, y a ver cada pedido con sus **eventos**.
+
+## Llévalo más lejos
+
+Ideas para seguir sin guía:
+
+- **Comparar ciudades:** un handler que mira `latitude` en el pedido y contesta con otro JSON guardado, para Cusco y para Tokio.
+- **Tiempo de mentira:** prueba el escenario lento **con los 8 segundos de verdad**, pero sin esperarlos: con `vi.useFakeTimers()` y `vi.advanceTimersByTimeAsync(8000)`.
+- **Un escenario más:** que la respuesta llegue con `null` en algunos días, y prueba que `aDias()` los cuenta como 0.
+- **Cada escenario, de a uno:** con `test.each(ESCENARIOS)`, una prueba por escenario que revise que el panel nunca queda «esperando».
+- **Al revés:** en el proyecto 9 vas a hacer una API de pedidos. Con MSW, la página que la usa puede avanzar antes de que esa API exista.
