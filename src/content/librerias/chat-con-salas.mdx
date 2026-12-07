@@ -1,0 +1,421 @@
+---
+slug: chat-con-salas
+carpeta: librerias/07-chat-con-salas
+horas: 7
+sinDemo: true
+intro: '<b>Entre dos.</b> Un chat en tiempo real con cuatro salas, visto desde las dos puntas: la pestaña de Ana, la de Beto y, en el medio, el servidor, con quién está en cada sala y cada paquete que pasa. Primero con <b>ws</b>, programando a mano las salas, el <b>latido</b> y la <b>reconexión</b>; después con <b>Express</b> y <b>Socket.IO</b>, que traen todo eso hecho. <b>Zod</b> revisa cada mensaje antes de repartirlo, y <b>pino</b> anota lo que pasa. <b>La página ya está hecha</b>: tú escribes el servidor, las dos conexiones de la página y las pruebas, en 11 pasos.'
+lecciones: [navegador/tiempo-real, servidor/servidor-http, servidor/seguridad-node, objetos/json, herramientas/npm, herramientas/testing, biblioteca-estandar/timers-y-consola, control-de-flujo/errores-y-excepciones]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+import Oficial from '../../components/Oficial.astro';
+
+## Lo nuevo de este proyecto
+
+### Una conexión que no se cierra
+
+Con `fetch`, la página pregunta y el servidor contesta: si nadie pregunta, el servidor no puede avisar nada. Un **WebSocket** es una conexión que queda **abierta en los dos sentidos**: empieza como un pedido http con `Upgrade: websocket`, el servidor contesta `101`, y desde ahí cualquiera de los dos manda mensajes cuando quiere ([Tiempo real](/navegador/tiempo-real)). Es lo que usa un chat.
+
+El navegador trae el cliente (`new WebSocket(url)`). Node también lo trae, pero **no trae el servidor**: para eso está **ws**, la librería que usa casi todo el mundo en Node.
+
+### Lo que ws no hace
+
+ws te da conexiones y mensajes, y nada más. Lo demás lo escribes tú, y en este proyecto lo haces **una vez a mano**, para entenderlo:
+
+| Problema | A mano, con ws | Con Socket.IO |
+| --- | --- | --- |
+| **Salas**: un mensaje es solo para los de #general | un `Map` de sala → conexiones | `socket.join(sala)`, `io.to(sala).emit()` |
+| **El latido**: si se cae el wifi, TCP no avisa, y el servidor le habla a nadie | `ping()` cada 10 s, y `terminate()` a quien no contestó | viene hecho (`pingInterval`) |
+| **Volver**: la conexión se cayó; la página tiene que reintentar sin ahogar al servidor | esperas que se duplican: 1 s, 2 s, 4 s… con un poco de azar | viene hecho, con opciones |
+| **Qué es cada mensaje** | `{ tipo: 'mensaje', … }` y un `if` por tipo | eventos con nombre: `socket.on('mensaje', …)` |
+| **Contestar a un mensaje** | otro mensaje, y adivinar a cuál contesta | acuses de recibo: una función al final de `emit()` |
+
+**Socket.IO** no es «WebSockets»: es su propio protocolo **encima** de WebSocket (con un plan B por http si el WebSocket no pasa). Por eso un `new WebSocket()` no se puede conectar a un servidor de Socket.IO: la página usa su cliente, que el mismo servidor entrega.
+
+### No creerle nada a nadie: Zod
+
+Lo que llega por el WebSocket lo manda **cualquiera**: un JSON roto, una sala que no existe, 5000 caracteres, un número donde iba texto. **Zod** describe cómo tiene que ser un dato (un **esquema**) y lo revisa con `safeParse()`: o te da el dato limpio, o una lista de **problemas**, cada uno con su campo y su mensaje. El servidor no toca nada hasta que Zod dice que sí ([Seguridad en Node](/servidor/seguridad-node)).
+
+### Un registro que se puede leer: pino
+
+`console.log('Ana entró a general')` se lee bien, pero no se puede buscar ni contar. **pino** escribe **una línea de JSON** por cada cosa que pasa, con su hora y su nivel (`info`, `warn`, `error`…). Un programa la puede filtrar; tú la lees con **pino-pretty**, que la colorea. Y con `redact`, lo que la gente escribe no queda guardado en el registro.
+
+### Y Express
+
+Los proyectos avanzados de esta sección se hacen dos veces: con `node:http` y con **Express**. Aquí, el servidor del paso 1 entrega la página con una función tuya; en el paso 8, Express la reemplaza con tres líneas, sobre **el mismo servidor**: el WebSocket ni se entera.
+
+<Oficial enlaces={[{ nombre: 'ws', url: 'https://github.com/websockets/ws' }, { nombre: 'Socket.IO', url: 'https://socket.io/docs/v4/' }, { nombre: 'Zod', url: 'https://zod.dev' }, { nombre: 'pino', url: 'https://getpino.io' }, { nombre: 'Express', url: 'https://expressjs.com' }]} />
+
+### Los archivos del proyecto
+
+```
+servidor.js          el servidor: la página, ws, el latido, Express y Socket.IO   ← pasos 1, 4, 5, 8 y 9
+esquemas.js          los esquemas de Zod                                          ← paso 2
+registro.js          el registro de pino                                          ← paso 3
+servidor.test.js     las pruebas de Socket.IO, con node:test                      ← paso 11
+publico/
+  index.html, estilos.css, app.js   la página «Entre dos», ya hecha
+  cliente-ws.js      la conexión con WebSocket, a mano                             ← pasos 6 y 7
+  cliente-io.js      la misma conexión, con Socket.IO                              ← paso 10
+```
+
+`cliente-ws.js` y `cliente-io.js` tienen **la misma forma**: una función `conectar()` que devuelve `entrar()`, `enviar()`, `cortar()` y `cerrar()`. `app.js` no sabe cuál usa; el interruptor de arriba de la página elige.
+
+## Antes de empezar
+
+1. **Necesitas Node 22.13 o más nuevo** (`node --version`).
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **En una terminal, en esa carpeta, corre `npm install`.** Baja ws, Socket.IO, Express, Zod, pino y lo demás a `node_modules/`, con la versión fija ([npm y dependencias](/herramientas/npm)).
+4. **Corre `npm run dev`.** Es `node --watch servidor.js | pino-pretty`: reinicia el servidor cada vez que guardas, y le pasa lo que escribe a pino-pretty. Por ahora no escucha: falta el paso 1.
+
+<Nota tipo="consejo">
+**Deja dos cosas abiertas mientras trabajas**: la terminal, donde aparece el registro, y la página (desde el paso 1), con las DevTools en *Network › WS*. Ahí se ven los mensajes que viajan por cada WebSocket, uno por fila.
+</Nota>
+
+## El paso a paso
+
+### Parte A: el servidor, con ws
+
+<Paso n={1} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+En **`servidor.js`**, el servidor ya existe (`createServer`), pero todavía no atiende a nadie. Primero, **entregar la página**: `atender` lee el archivo de `publico/` que se pidió y lo manda con su `Content-Type`. Con `resolve()` y `startsWith()` te aseguras de que nadie salga de la carpeta con `..` ([Servidor HTTP](/servidor/servidor-http)).
+
+Después, **el WebSocket**. `new WebSocketServer({ noServer: true })` crea el servidor de ws **sin enchufarlo**: tú le pasas los pedidos de *upgrade* que van a `/ws`, con `handleUpgrade()`. ¿Por qué no dejar que ws los tome todos? Porque en el paso 9 Socket.IO va a usar `/socket.io/` en el mismo servidor, y cada uno tiene que quedarse con los suyos.
+
+Cada conexión nueva dispara `connection`: por ahora, el servidor le da **la bienvenida**, con cuántos hay en línea. `enviar()` revisa `readyState` antes de mandar: a una conexión que se está cerrando no se le puede escribir.
+
+<Comprueba>
+
+Abre http://localhost:3000: está la página, con las dos pestañas avisando que falta `cliente-ws.js`. En la consola de las DevTools:
+
+```js
+const ws = new WebSocket('ws://localhost:3000/ws');
+ws.onmessage = (e) => console.log(e.data);
+```
+
+Aparece `{"tipo":"bienvenida","enLinea":1}`. Y en *Network › WS*, la conexión a `ws`, con ese mensaje.
+
+</Comprueba>
+
+<Pistas>
+
+- Al final del archivo va el arranque: `servidor.listen(PUERTO)`, solo si corriste el archivo (las pruebas del paso 11 lo importan y escuchan en otro puerto).
+- Un `wss.on('connection', …)` no reemplaza a otro: en los pasos 4 y 5 vas a agregar más, y corren todos, en orden.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+En **`esquemas.js`**, los dos esquemas: **`Entrar`** (un nombre y una sala) y **`Mensaje`** (una sala y un texto).
+
+- `z.enum(SALAS)`: la sala tiene que ser **una de la lista**. Una mal escrita no crea una sala nueva: es un error.
+- `z.string().trim().min(1).max(500)`: `trim()` limpia los espacios **antes** de medir, así que `'   '` queda vacío y no pasa. Y lo que sale de `safeParse()` ya viene limpio.
+- `{ error: '…' }` en cada regla: el mensaje que verá quien lo mandó, en castellano. En `z.enum`, el mensaje es una función, para nombrar la sala que llegó.
+
+`revisar()` deja los errores de Zod como una lista simple de `{ campo, mensaje }`, lista para mandarla por el WebSocket.
+
+<Comprueba>
+
+En la terminal, en la carpeta del proyecto:
+
+```sh
+node --input-type=module -e "import { Mensaje, revisar } from './esquemas.js'; console.log(revisar(Mensaje, { sala: 'javascrip', texto: '   ' }))"
+```
+
+Muestra `ok: false` y dos errores: `«javascrip» no es una de las salas` y `el texto está vacío`.
+
+</Comprueba>
+
+<Pistas>
+
+- `error.issues` trae más cosas (el código del error, lo que se esperaba): para la página alcanza con el camino (`path`) y el mensaje.
+- Un error en el objeto entero (llegó `null`, o un número) tiene el camino vacío: por eso `'(todo)'`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+En **`registro.js`**, el registro de pino. Cada línea que escribe es un objeto JSON: el nivel (`30` es `info`), la hora en milisegundos, el mensaje y los datos que le pases.
+
+- `level`: desde qué nivel se escribe. Viene de la variable `NIVEL`, así lo cambias sin tocar el código; con `debug` se ve lo que normalmente no.
+- `base`: lo que va en **todas** las líneas.
+- `redact`: los campos que se tapan **antes** de escribir. El texto de los mensajes es de la gente, y un registro se guarda, se copia y lo lee quien sea.
+
+<Comprueba>
+
+```sh
+node --input-type=module -e "import { registro } from './registro.js'; registro.info({ sala: 'general', texto: 'secreto' }, 'hola')"
+```
+
+Escribe una línea de JSON con `"app":"chat"` y `"texto":"[oculto]"`. Agrégale `| npx pino-pretty` al final y la ves como en `npm run dev`.
+
+</Comprueba>
+
+<Pistas>
+
+- pino es rápido porque **no formatea**: escribe JSON y nada más. Colorearlo es trabajo de otro programa (pino-pretty), fuera del servidor.
+- Los niveles, de menos a más grave: `trace`, `debug`, `info`, `warn`, `error`, `fatal`. Con `silent` no escribe nada (lo usan las pruebas, en el paso 11).
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+De vuelta en **`servidor.js`**: **las salas, a mano**. ws solo conoce sus conexiones (`wss.clients`); quién está en qué sala lo llevas tú:
+
+- `enSala`: un `Map` de sala → `Set` de conexiones. Al entrar a otra sala, primero se sale de la anterior.
+- En cada conexión (`ws`) guardas su nombre y su sala, como propiedades.
+- `historial`: lo último que se dijo en cada sala. Al entrar, se lo mandas, y quien llega no ve una sala vacía.
+
+Cada mensaje llega como texto: `JSON.parse()` puede fallar, y lo que sale puede ser cualquier cosa. Por eso, **Zod primero**: si no pasa, el error vuelve **solo** a quien lo mandó, y no se toca nada más. Un mensaje bueno va a todos los de la sala, **incluido quien lo mandó**: así su pestaña lo muestra cuando el servidor lo aceptó, y no antes.
+
+Cada vez que alguien entra o se va, todas las conexiones reciben `{ tipo: 'salas' }`, con quién está en cada una. Y cada cosa queda en el registro: `registro.child()` agrega el número de conexión a todas sus líneas, para seguir a una persona entre muchas.
+
+<Comprueba>
+
+En la consola de la página, dos conexiones, en salas distintas:
+
+```js
+const a = new WebSocket('ws://localhost:3000/ws');
+const b = new WebSocket('ws://localhost:3000/ws');
+b.onmessage = (e) => console.log('a Beto le llega', e.data);
+a.onopen = () => a.send(JSON.stringify({ tipo: 'entrar', nombre: 'Ana', sala: 'general' }));
+b.onopen = () => b.send(JSON.stringify({ tipo: 'entrar', nombre: 'Beto', sala: 'random' }));
+```
+
+Después, `a.send(JSON.stringify({ tipo: 'mensaje', sala: 'general', texto: 'hola' }))`: a Beto no le llega (está en random). Prueba `b.send('esto no es JSON')`: a Beto le vuelve el error. En la terminal está todo, línea por línea.
+
+</Comprueba>
+
+<Pistas>
+
+- ¿Por qué un `Set` y no un array? Sacar a alguien de un `Set` es `delete(ws)`, sin buscarlo ([Map y Set](/colecciones/map-y-set)).
+- El servidor arma el mensaje con **su** nombre para quien lo manda (`ws.nombre`), no con uno que venga en el mensaje: si no, cualquiera podría escribir como Ana.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+**El latido.** Si a Beto se le cae el wifi, su conexión no se cierra: TCP no manda nada cuando la red desaparece. Para el servidor, Beto sigue en #general, y le siguen mandando mensajes que no llegan.
+
+La solución es preguntar cada tanto. Cada `LATIDO_MS` (10 segundos), el servidor recorre las conexiones:
+
+1. Si no contestó el **ping** anterior (`vivo` es `false`), está muerto: **`terminate()`** la corta en el acto. `close()` no sirve, porque espera una respuesta que nunca va a llegar.
+2. Si contestó, la marca como `vivo = false` y le manda un **ping** nuevo.
+
+Cuando llega el **pong**, `vivo` vuelve a `true`. El navegador contesta los ping solo: no hace falta código en la página. Y `unref()` hace que este reloj no mantenga vivo a Node por sí solo.
+
+<Comprueba>
+
+Arranca el servidor con un latido corto: `LATIDO_MS=2000 npm run dev` (en PowerShell, `$env:LATIDO_MS=2000; npm run dev`). En otra terminal, una conexión que **no contesta**:
+
+```sh
+node --input-type=module -e "import WebSocket from 'ws'; const ws = new WebSocket('ws://localhost:3000/ws', { autoPong: false }); ws.on('ping', () => console.log('ping')); ws.on('close', (codigo) => console.log('cortada', codigo))"
+```
+
+Recibe un `ping`, y dos segundos después, `cortada 1006`. En el registro del servidor, en amarillo: «no contestó el latido: se corta».
+
+</Comprueba>
+
+<Pistas>
+
+- El servidor no se entera del corte **enseguida**: entre 1 y 2 latidos. Más seguido es más rápido, pero son más mensajes por cada persona conectada.
+- `1006` quiere decir «se cortó sin despedirse»: nadie mandó el mensaje de cierre.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: la página, con WebSocket
+
+<Paso n={6} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+En **`publico/cliente-ws.js`**, la conexión de una pestaña. `conectar()` abre el WebSocket y devuelve lo que la página puede hacer con él:
+
+- `entrar(sala)` recuerda la sala y la pide. Si la conexión todavía se está abriendo, la pide en cuanto se abre (`open`).
+- `enviar(sala, texto)` manda el mensaje, o devuelve `false` si la conexión no está abierta: la página avisa que no salió.
+- `cortar()` cierra el socket **como si se cayera el wifi**; `cerrar()` lo cierra a propósito.
+
+Por el cable solo viaja texto: `JSON.stringify()` al mandar y `JSON.parse()` al recibir ([JSON](/objetos/json)). Y la página se entera de todo con dos funciones que le pasa a `conectar()`: `alRecibir(dato)` y `alCambiar(estado)`.
+
+<Comprueba>
+
+Recarga la página: las dos pestañas dicen **conectado**. Escribe en la de Ana: el paquete viaja al servidor, se enciende la sala y le llega a Beto. Cambia a Beto de sala: ya no se ven. Abajo al medio, «una sala que no existe»: Zod la rechaza, y el error vuelve solo a Ana.
+
+Toca **Cortar** en la pestaña de Beto: queda **sin conexión**, y no vuelve. Recarga la página para seguir.
+
+</Comprueba>
+
+<Pistas>
+
+- `ws://` es para http y `wss://` para https: la dirección se arma con `location`, para que funcione en los dos.
+- Las líneas que terminan en `// PASO 7` no van todavía: son del paso siguiente.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+**Volver solo.** Cuando la conexión se cae, la página reintenta. ¿Enseguida? No: si el servidor se cayó, mil pestañas reintentando cada 100 ms no lo dejan levantarse. Cada intento espera **el doble** que el anterior (1 s, 2 s, 4 s… hasta 30 s), con **un poco de azar**, para que no vuelvan todas en el mismo instante. Eso es `espera()`.
+
+Además del bloque, **agrega en `conectar()` las líneas marcadas con `// PASO 7`**:
+
+- `intento`, `aProposito` y `reloj`, arriba.
+- En `open`: `intento = 0`. Volvió: la próxima vez se empieza de nuevo por 1 s.
+- En `close`: si no fue a propósito, programar `abrir()` para dentro de `espera(intento)`, y avisar «reconectando» con cuánto falta.
+- En `cerrar()`: marcarlo a propósito y cancelar el reintento pendiente.
+
+Al abrirse otra vez, `open` vuelve a pedir la sala: eso ya estaba.
+
+<Comprueba>
+
+Toca **Cortar** en la pestaña de Beto: la cuenta regresiva baja de 1 s a 0, y vuelve a su sala. Ahora **detén el servidor** (Ctrl+C) y espera: las dos pestañas reintentan en 1, 2, 4, 8 segundos. Arráncalo de nuevo con `npm run dev`: vuelven solas, cada una a su sala. Guardar `servidor.js` hace lo mismo, porque `--watch` lo reinicia.
+
+</Comprueba>
+
+<Pistas>
+
+- Lo que se dijo mientras estabas cortado no se pierde del todo: al volver a entrar, llega el historial.
+- Con el servidor apagado mucho rato, la espera llega a 30 s y se queda ahí: es el tope. Sin tope, después de diez intentos esperarías 17 minutos.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: con Express y Socket.IO
+
+<Paso n={8} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+En **`servidor.js`**, **Express** en lugar de tu función del paso 1. `express.static(CARPETA)` hace lo mismo que ella (el tipo de cada archivo, no dejar salir de la carpeta) y algo más: encabezados de caché, `ETag` y respuestas `304`. Y una ruta nueva, en una línea: `app.get('/api/salas', …)` con `res.json()`.
+
+`atender = app`: desde aquí, el servidor le pasa cada pedido a Express. Es **el mismo servidor**, así que el WebSocket sigue funcionando sin cambiar nada: los *upgrade* nunca pasaron por `atender`.
+
+<Comprueba>
+
+Abre http://localhost:3000/api/salas: quién está en cada sala, en JSON. Y http://localhost:3000/api/nada: un 404, también en JSON. Recarga la página con *Network* abierto: los archivos vuelven con `304`, porque no cambiaron. El chat funciona igual que antes.
+
+</Comprueba>
+
+<Pistas>
+
+- El orden de `app.use()` importa: el 404 va al final, para lo que nadie atendió antes.
+- Express agrega `X-Powered-By: Express` a cada respuesta. `app.disable('x-powered-by')` lo saca: no tiene sentido contarle a un atacante qué usas.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+**Socket.IO**, en el mismo servidor. `new Server(servidor)` toma los pedidos de `/socket.io/` (los *upgrade* que el paso 1 dejaba pasar) y, además, **entrega su cliente** en `/socket.io/socket.io.esm.min.js`.
+
+Mira lo que **ya no escribes**: el latido son dos opciones (`pingInterval`, `pingTimeout`); las salas son `socket.join()`, `socket.leave()` e `io.to(sala).emit()`; quién está en una sala lo dice `fetchSockets()`. Y en vez de `{ tipo }` y un `if` por tipo, **eventos con nombre**.
+
+Dos cosas nuevas:
+
+- **`io.use()`** corre **antes** de abrir la conexión: aquí, Zod revisa el nombre que viene en `handshake.auth`. Si no pasa, la conexión ni se abre, y la página recibe `connect_error` con el mensaje.
+- **Acuses de recibo**: si quien emite pone una función al final, el servidor la llama para **contestar ese mensaje**. Con ws, el error era otro mensaje más, y había que adivinar a cuál contestaba.
+
+Los esquemas son los mismos del paso 2: `pick()` toma una parte de `Entrar`.
+
+<Comprueba>
+
+Con el servidor corriendo, en otra terminal:
+
+```sh
+node --input-type=module -e "import { io } from 'socket.io-client'; const s = io('http://localhost:3000', { auth: { nombre: 'Caro' } }); s.on('connect', async () => { console.log(await s.emitWithAck('mensaje', { sala: 'javascrip', texto: '' })); s.disconnect(); })"
+```
+
+Muestra `ok: false` con los dos errores de Zod. Cambia `nombre: 'Caro'` por `nombre: ''`: la conexión no se abre.
+
+</Comprueba>
+
+<Pistas>
+
+- Las salas de ws y las de Socket.IO son dos mundos: los de una versión no ven a los de la otra. En un chat de verdad, usarías solo una.
+- `socket.data` es el lugar para lo tuyo (el nombre, la sala): `fetchSockets()` lo trae.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+En **`publico/cliente-io.js`**, la misma conexión con Socket.IO, y con **la misma forma** que `cliente-ws.js`: `app.js` la usa sin cambiar una línea.
+
+El cliente se importa del servidor, sin instalar nada. `io()` se conecta a la dirección de la página, con el nombre en `auth`. Lo del paso 7 ahora son **opciones**: `reconnectionDelay`, `reconnectionDelayMax` y `randomizationFactor`. Los intentos se ven en `socket.io` (el *Manager*), con `reconnect_attempt`.
+
+Al volver (`connect`), Socket.IO **no recuerda las salas**: se entra otra vez, como con ws. Y si emites mientras estás cortado, el mensaje no se pierde: Socket.IO lo guarda y lo manda al volver.
+
+<Comprueba>
+
+Arriba a la derecha, cambia a **Socket.IO**: las dos pestañas se conectan de nuevo, ahora por `/socket.io/`. Escribe, cambia de sala, manda algo mal: todo igual. **Cortar** también funciona, y vuelve solo. En *Network › WS*, los mensajes de Socket.IO llevan un número adelante: `42["mensaje",{…}]` es «evento, con nombre mensaje», y `2` y `3` son su ping y su pong.
+
+</Comprueba>
+
+<Pistas>
+
+- `cortar()` cierra el transporte de abajo (`socket.io.engine.close()`), como un corte de red: Socket.IO reconecta. `socket.disconnect()` es a propósito: no vuelve.
+- La dirección (`?con=io`) recuerda la elección: recarga, y sigue en Socket.IO.
+
+</Pistas>
+
+</Paso>
+
+### Parte D: las pruebas
+
+<Paso n={11} proyecto="librerias/07-chat-con-salas" slug="chat-con-salas" prefijo="libreria">
+
+En **`servidor.test.js`**, cuatro pruebas del servidor de Socket.IO con **node:test**, sin instalar nada más que el cliente ([Testing](/herramientas/testing)). Cada «persona» es un cliente de **socket.io-client**, el mismo de la página, pero en Node.
+
+- El servidor se **importa**, no se corre: escucha en el puerto `0`, y el sistema elige uno libre.
+- `NIVEL=silent` apaga pino durante las pruebas. Se pone **antes** de importar el servidor, por eso es un `import()`.
+- `emitWithAck()` es `emit()` con acuse, como promesa: se espera con `await`.
+- `after()` cierra todo: si queda una conexión abierta, `node --test` no termina nunca.
+
+<Comprueba>
+
+`npm test` muestra las cuatro pruebas en verde: el mensaje llega solo a su sala, el historial, los errores de Zod y la conexión sin nombre.
+
+</Comprueba>
+
+<Pistas>
+
+- Para probar que algo **no** pasa (a Caro no le llega nada), se espera un poco y se cuenta. No es lo más elegante, pero es honesto: no hay un evento para «no llegó».
+- `forceNew: true`: sin eso, los clientes que van a la misma dirección comparten una conexión, y Ana y Beto serían el mismo socket por debajo.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- Qué es un **WebSocket**: un pedido http que se convierte en una conexión abierta en los dos sentidos.
+- A hacer un servidor de WebSocket con **ws**, con **salas a mano**, y a repartir cada mensaje solo a los de su sala.
+- El **latido**: por qué TCP no avisa cuando se corta la red, y cómo `ping`, `pong` y `terminate()` lo resuelven.
+- A **volver solo** en la página, con esperas que se duplican y un poco de azar.
+- A revisar todo lo que llega con **Zod**: esquemas, `trim()` antes de medir, mensajes propios y `safeParse()`.
+- A llevar un registro con **pino**: niveles, `child()`, `redact` y pino-pretty.
+- A cambiar un servidor de `node:http` por **Express**, sin tocar el WebSocket.
+- A hacer lo mismo con **Socket.IO**: salas, eventos con nombre, acuses de recibo, `io.use()` y la reconexión con opciones.
+- A probar un servidor de tiempo real con **node:test** y **socket.io-client**.
+
+## Llévalo más lejos
+
+Ideas para seguir sin guía:
+
+- **«Está escribiendo…»:** un evento `escribiendo` con `socket.volatile` (si se pierde, no importa) y `socket.to(sala).emit()`, que manda a todos menos a quien lo envía.
+- **Que no se pierda nada:** guarda los mensajes en `node:sqlite` (como en el proyecto 26) y el historial sobrevive al reinicio.
+- **Un solo mundo:** que los mensajes de ws también lleguen a Socket.IO, y al revés, con una función que reparta a los dos.
+- **Muchos servidores:** con dos procesos, Socket.IO necesita un **adaptador** (Redis, por ejemplo) para que `io.to(sala)` llegue a los de los dos. Lee cómo en la documentación de Socket.IO.
+- **El latido del lado de la página:** con ws, la página no ve los ping del servidor. Haz que el servidor mande también `{ tipo: 'latido' }`, y que la página corte y reconecte si pasan 25 segundos sin noticias.

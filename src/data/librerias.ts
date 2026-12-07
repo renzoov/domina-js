@@ -67,7 +67,7 @@ export const proyectosLib: ProyectoLib[] = [
   // ── Avanzado ──
   { numero: 7, slug: 'chat-con-salas', titulo: 'Chat con salas', nivel: 'avanzado', tamano: 'ancho', servidor: true,
     resumen: 'Primero con ws, programando a mano el latido y la reconexión; después con Socket.IO, con salas.',
-    librerias: ['ws', 'Socket.IO', 'Zod', 'pino'] },
+    librerias: ['ws', 'Socket.IO', 'Zod', 'pino'], publicado: true },
   { numero: 8, slug: 'biblioteca-de-prestamos', titulo: 'Biblioteca de préstamos', nivel: 'avanzado', tamano: 'ancho', servidor: true,
     resumen: 'Libros, socios y préstamos en una base de datos con migraciones, y sesiones con contraseña.',
     librerias: ['Prisma', 'bcrypt'] },

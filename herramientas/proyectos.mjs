@@ -96,19 +96,27 @@ const ABRIR_SERVIDOR =`Este proyecto es un servidor hecho con Node, sin librerí
 esta carpeta, en una terminal, corre \`npm run dev\` (es \`node --watch --env-file=.env servidor.js\`) y abre
 http://localhost:3000. La clave para entrar al panel está en el archivo \`.env\`.`;
 
+// Un servidor con librerías (Librerías 7 en adelante): se instalan con npm
+const ABRIR_SERVIDOR_LIB = `Este proyecto es un servidor de Node con librerías: necesitas Node 22.13 o más nuevo. Desde esta
+carpeta, en una terminal, corre \`npm install\` (una sola vez) y después:
+
+- \`npm run dev\`: arranca el servidor en http://localhost:3000, lo reinicia cada vez que guardas y
+  muestra el registro de pino con colores (pino-pretty).
+- \`npm test\`: corre las pruebas del servidor con node:test.`;
+
 const ABRIR_NODE = `Tiene dos partes. La primera funciona solo en el navegador, entre pestañas: ábrela con un servidor
 local, como la extensión Live Server de VS Code (clic derecho en \`index.html\`, «Open with Live Server»).
 Con doble clic anda en Chrome y Firefox, pero no en Safari, que no deja que dos pestañas de archivos
 de tu computadora se hablen. La segunda parte agrega un servidor hecho con Node: desde esta carpeta,
 en la terminal, \`node servidor.js\`, y abre la dirección que te muestra. Necesitas Node 22.13 o más nuevo.`;
 
-const LEEME_INICIAL = (titulo, slug, carpeta, lista, modulos, desdeMain = 4, conSw = false) => {
+const LEEME_INICIAL = (titulo, slug, carpeta, lista, modulos, desdeMain = 4, conSw = false, conLibrerias = false) => {
   const nombres = new Intl.ListFormat('es').format(lista.map((a) => `\`${a}\``));
   // En un proyecto de pruebas (Librerías 6), algunas pruebas son pasos: las escribe quien sigue la guía
   const pruebasPropias = lista.some((a) => /\.test\.ts$/.test(a));
   return `# ${titulo}: el punto de partida
 
-${modulos === 'cli' ? 'Las plantillas, los estilos y los posts ya están hechos' : modulos === 'vite' ? (pruebasPropias ? 'El HTML, el CSS, los datos de ejemplo y parte de las pruebas ya están hechos' : 'El HTML, el CSS, los datos de ejemplo y las pruebas ya están hechos') : 'El HTML y el CSS ya están hechos'}. Tú escribes el ${modulos === 'vite' ? 'código' : 'JavaScript'} en ${nombres}, paso a paso,
+${modulos === 'cli' ? 'Las plantillas, los estilos y los posts ya están hechos' : modulos === 'vite' ? (pruebasPropias ? 'El HTML, el CSS, los datos de ejemplo y parte de las pruebas ya están hechos' : 'El HTML, el CSS, los datos de ejemplo y las pruebas ya están hechos') : conLibrerias ? 'La página (el HTML, el CSS y app.js) ya está hecha' : 'El HTML y el CSS ya están hechos'}. Tú escribes el ${modulos === 'vite' ? 'código' : 'JavaScript'} en ${nombres}, paso a paso,
 siguiendo la guía: https://domina-js.pages.dev/${slug}
 
 ${modulos === 'servidor' || modulos === 'cli' ? `Así queda cuando lo terminas: la carpeta \`final/\` del proyecto terminado. No tiene demo en línea, porque\nes ${modulos === 'cli' ? 'un comando' : 'un servidor'}: corre en tu computadora.` : `Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/final/`}
@@ -116,7 +124,7 @@ ${modulos === 'servidor' || modulos === 'cli' ? `Así queda cuando lo terminas: 
 Cada paso tiene su lugar en ${lista.length > 1 ? 'su archivo' : nombres}, entre \`// PASO n\` y \`// FIN PASO n\`.${modulos === 'vite' ? `
 Además, desde el paso ${desdeMain}, cada paso agrega unas líneas en \`src/main.ts\`, que junta todo: la guía te dice cuáles.` : ''}
 
-${modulos === 'vite' ? ABRIR_VITE(conSw, pruebasPropias) : modulos === 'cli' ? ABRIR_CLI : modulos === 'servidor' ? ABRIR_SERVIDOR : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'vite' ? ABRIR_VITE(conSw, pruebasPropias) : modulos === 'cli' ? ABRIR_CLI : modulos === 'servidor' ? (conLibrerias ? ABRIR_SERVIDOR_LIB : ABRIR_SERVIDOR) : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 };
 
@@ -162,7 +170,7 @@ async function inicial(carpeta) {
   const titulo = readFileSync(join(base, 'README.md'), 'utf8').match(/^# \d+\. (.+)$/m)?.[1] ?? carpeta;
   // La dirección de la guía: proyectos/<slug> o librerias/<slug>
   const ruta = `${seccionDe(carpeta)}/${slugDe(carpeta)}`;
-  writeFileSync(join(destino, 'LEEME.md'), an.arreglar ? LEEME_ARREGLAR(titulo, ruta, carpeta, nombres[0]) : LEEME_INICIAL(titulo, ruta, carpeta, nombres, necesitaServidor(final), dePasos.find((x) => x.an.arranque)?.an.arranque.desde, existsSync(join(final, 'public', 'sw.js'))));
+  writeFileSync(join(destino, 'LEEME.md'), an.arreglar ? LEEME_ARREGLAR(titulo, ruta, carpeta, nombres[0]) : LEEME_INICIAL(titulo, ruta, carpeta, nombres, necesitaServidor(final), dePasos.find((x) => x.an.arranque)?.an.arranque.desde, existsSync(join(final, 'public', 'sw.js')), existsSync(join(final, 'package.json')) && Boolean(JSON.parse(readFileSync(join(final, 'package.json'), 'utf8')).dependencies)));
   console.log(`${carpeta}: inicial/ armado (${bloques.length} pasos)`);
 }
 
@@ -203,8 +211,10 @@ async function verificar(carpeta, pw) {
     for (const { archivo, an } of dePasos) writeFileSync(join(dir, archivo), archivoEnPaso(an, k));
     // Con Vite, el paso se arma (con las dependencias de final/, enlazadas) y se prueba lo armado
     const vite = modulos === 'vite';
+    // Un servidor con librerías (package.json con dependencias) también usa las de final/, enlazadas
+    const enlazar = vite || existsSync(join(base, 'final', 'node_modules'));
+    if (enlazar) symlinkSync(join(base, 'final', 'node_modules'), join(dir, 'node_modules'), 'junction');
     if (vite) {
-      symlinkSync(join(base, 'final', 'node_modules'), join(dir, 'node_modules'), 'junction');
       const armado = spawnSync(process.execPath, [join(dir, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'error'], { cwd: dir, encoding: 'utf8' });
       if (armado.status !== 0) fallas.push(`después del PASO ${k}, vite build falla: ${(armado.stderr || armado.stdout).trim().split('\n').slice(0, 3).join(' / ')}`);
     }
@@ -249,7 +259,7 @@ async function verificar(carpeta, pw) {
     servidor?.close();
     await node?.cerrar();
     // El enlace se quita antes de borrar la carpeta: borrarla no debe tocar el node_modules de final/
-    if (vite) unlinkSync(join(dir, 'node_modules'));
+    if (enlazar) unlinkSync(join(dir, 'node_modules'));
   }
   await navegador.close();
   rmSync(tmp, { recursive: true, force: true });
