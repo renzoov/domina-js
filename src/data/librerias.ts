@@ -48,7 +48,7 @@ export const proyectosLib: ProyectoLib[] = [
     librerias: ['Papa Parse', 'Zod', 'uuid'], publicado: true },
   { numero: 2, slug: 'notas-markdown', titulo: 'Notas en Markdown seguras', nivel: 'facil', tamano: 'ancho',
     resumen: 'Una libreta en Markdown con vista previa. Una nota trampa trae un ataque XSS, y DOMPurify lo desarma.',
-    librerias: ['marked', 'DOMPurify'] },
+    librerias: ['marked', 'DOMPurify'], publicado: true },
   { numero: 3, slug: 'planificador-animado', titulo: 'Planificador del día animado', nivel: 'facil', tamano: 'ancho',
     resumen: 'Tareas que se arrastran entre mañana, tarde y noche, también con el dedo, animadas con una línea de tiempo.',
     librerias: ['SortableJS', 'GSAP'] },
