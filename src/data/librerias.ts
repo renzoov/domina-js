@@ -56,7 +56,7 @@ export const proyectosLib: ProyectoLib[] = [
   // ── Intermedio ──
   { numero: 4, slug: 'explorador-de-ciudades', titulo: 'Explorador de ciudades', nivel: 'intermedio', tamano: 'tercio',
     resumen: 'Un mapa donde «barselona» encuentra Barcelona. Las favoritas quedan marcadas y guardadas.',
-    librerias: ['Leaflet', 'Fuse.js', 'idb'] },
+    librerias: ['Leaflet', 'Fuse.js', 'idb'], publicado: true },
   { numero: 5, slug: 'panel-del-clima', titulo: 'Panel del clima', nivel: 'intermedio', tamano: 'tercio',
     resumen: 'El pronóstico de tus ciudades en gráficos, con axios y con fetch, para ver qué agrega cada uno.',
     librerias: ['axios', 'Chart.js'] },

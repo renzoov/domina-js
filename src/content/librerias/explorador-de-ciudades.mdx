@@ -1,0 +1,358 @@
+---
+slug: explorador-de-ciudades
+carpeta: librerias/04-explorador-de-ciudades
+horas: 5
+intro: 'Un mapa donde <b>«barselona» encuentra Barcelona</b>. Escribes el nombre de una ciudad, aunque sea con errores, y <b>Fuse.js</b> encuentra las que más se parecen, con las letras que coinciden en amarillo y la que no, en rojo. Al elegir una, el mapa de <b>Leaflet</b> vuela hasta ella. Las favoritas se guardan en IndexedDB con <b>idb</b>, y siguen ahí al volver. <b>El HTML, el CSS, las 84 ciudades y las pruebas ya están hechos</b>: tú escribes el código en 10 pasos.'
+lecciones: [herramientas/npm, herramientas/vite, herramientas/typescript, herramientas/testing, navegador/guardar-datos, asincronia/async-await, biblioteca-estandar/unicode, navegador/accesibilidad, navegador/eventos]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+import Oficial from '../../components/Oficial.astro';
+
+## Lo nuevo de este proyecto
+
+### Buscar lo que se parece
+
+Con `includes()` o con una expresión regular, «barselona» no encuentra nada: buscan **el texto exacto**. Pero la gente escribe rápido, sin tildes, con el teclado chico del teléfono o como suena la palabra.
+
+**Fuse.js** hace una **búsqueda difusa**: compara lo que escribiste con cada nombre y dice **cuánto se parece**. Se le da la lista una vez, y busca las veces que haga falta:
+
+```ts
+const fuse = new Fuse(ciudades, { keys: ['nombre'], threshold: 0.4 });
+fuse.search('barselona'); // [{ item: Barcelona, score: 0.17 }, …]
+```
+
+El número que importa es el **`threshold`**: cuánto error se tolera, de 0 (solo lo exacto) a 1 (cualquier cosa). No hay un valor correcto: en el paso 10 lo vas a poder cambiar, y ver qué pasa.
+
+### Un mapa sin pagar por uno
+
+**Leaflet** dibuja mapas que se arrastran y se acercan, con el mouse y con los dedos. No trae las imágenes: las baja de un servidor de **teselas** (*tiles*), cuadrados de 256 × 256 píxeles, uno por pedazo del mundo en cada nivel de zoom. Aquí vienen de **OpenStreetMap**, el mapa libre que hace la gente. Es gratis, con dos condiciones: decir de dónde sale el mapa (la atribución, abajo a la derecha) y no abusar de su servidor.
+
+### IndexedDB, sin sufrir
+
+En [Guardar datos](/navegador/guardar-datos) viste `localStorage`: guarda texto, poco, y cada lectura frena la página hasta que termina. **IndexedDB** es una base de datos de verdad, dentro del navegador. Guarda objetos y mucho más espacio, sin trabar nada. Su API es de antes de las promesas y avisa con eventos (`onsuccess`, `onerror`, `onupgradeneeded`…). **idb** la envuelve en promesas, para usarla con `await` ([async/await](/asincronia/async-await)):
+
+```ts
+const db = await openDB('explorador', 1, { upgrade(db) { db.createObjectStore('favoritas', { keyPath: 'id' }); } });
+await db.put('favoritas', barcelona);
+```
+
+<Oficial enlaces={[{ nombre: 'Leaflet', url: 'https://leafletjs.com/reference.html' }, { nombre: 'Fuse.js', url: 'https://www.fusejs.io/' }, { nombre: 'idb', url: 'https://github.com/jakearchibald/idb#readme' }]} />
+
+### Los archivos del proyecto
+
+```
+src/
+  ciudades.ts    las 84 ciudades, ya escritas (nombre, país, latitud, longitud, otros nombres)
+  buscador.ts    Fuse.js: buscar, las letras que coinciden, explicar el error; la tolerancia
+  favoritas.ts   idb: abrir la base, listar, guardar y quitar
+  mapa.ts        Leaflet: el mapa, los marcadores y volar hasta una ciudad
+  vista.ts       los resultados, la ficha, las favoritas y «Bajo el capó»   ← buscador
+  main.ts        junta todo y decide qué hace cada tecla y cada clic        ← todos
+```
+
+Como en los proyectos anteriores, **lo que decide no toca la pantalla**: `buscar()`, `tramos()` o `explicar()` reciben datos y devuelven datos, y Vitest los prueba en Node. Las favoritas también se prueban en Node, con una IndexedDB de mentira. Desde el paso 4, cada paso tiene su bloque y **unas líneas en `main.ts`**.
+
+## Antes de empezar
+
+1. **Necesitas Node 20.19 o más nuevo** (`node --version`), y **internet**: el mapa viene de OpenStreetMap.
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **En una terminal, en esa carpeta, corre `npm install`.** Baja Leaflet, Fuse.js e idb, y Vite, TypeScript, Vitest y ESLint, a `node_modules/`.
+4. **Corre `npm run dev`** y abre http://localhost:5173. Están el buscador, «Guardadas» y «Bajo el capó», pero no hay mapa y el buscador no hace nada. Déjalo corriendo.
+
+Las tres librerías están en `package.json` con la versión fija, sin `^`. Fuse.js e idb traen sus tipos de TypeScript. Leaflet no: vienen aparte, en `@types/leaflet`. Para probar IndexedDB en Node está **`fake-indexeddb`**. Las dos son dependencias de desarrollo: no llegan a la página ([npm y dependencias](/herramientas/npm)).
+
+<Nota tipo="consejo">
+**En `inicial/`, `npm run tipos` da errores**: las pruebas importan cosas que todavía no escribiste. Es normal, y se van yendo paso a paso. `npm run dev` funciona igual, porque Vite no revisa los tipos.
+</Nota>
+
+## El paso a paso
+
+### Parte A: buscar con errores
+
+<Paso n={1} proyecto="librerias/04-explorador-de-ciudades" slug="explorador-de-ciudades" prefijo="libreria">
+
+En **`src/buscador.ts`**, **`crearBuscador()`** arma un `Fuse` con las ciudades y sus opciones:
+
+| Opción | Qué hace |
+| --- | --- |
+| `keys` | En qué propiedades buscar. El nombre pesa `0.8`, y los otros nombres (`alias`: «Kyoto», «New York»), `0.2` |
+| `threshold` | Cuánto error se tolera: `0.4` |
+| `ignoreLocation` | Que la coincidencia pueda estar en cualquier parte del nombre. Sin esto, Fuse prefiere las que están cerca del principio |
+| `ignoreDiacritics` | Que «bogota» sea igual a «Bogotá» |
+| `minMatchCharLength` | Que una sola letra suelta no cuente como coincidencia |
+| `includeScore`, `includeMatches` | Que cada resultado diga cuánto se parece y qué letras coinciden |
+
+**`buscar()`** llama a `fuse.search()` con un `limit` de 5 y convierte lo que devuelve en un **`Resultado`** más cómodo. Fuse da un **`score`** de 0 (perfecto) a 1 (nada que ver). Para mostrarlo, se da vuelta y se pasa a porcentaje: el **parecido**. Las coincidencias del nombre vienen en `matches`, como pares `[desde, hasta]`.
+
+<Comprueba>
+
+`npx vitest run src/buscador.test.ts -t "paso 1"` pasa: «barselona» encuentra las dos Barcelona, con un parecido de 83, y «kyoto» encuentra Kioto por su otro nombre.
+
+</Comprueba>
+
+<Pistas>
+
+- `r.score ?? 1`: TypeScript sabe que `score` puede faltar (si no pides `includeScore`). Con `?? 1`, el parecido sería 0.
+- `matches` trae una entrada por cada propiedad que coincidió. Busca la del nombre con `find((m) => m.key === 'nombre')`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="librerias/04-explorador-de-ciudades" slug="explorador-de-ciudades" prefijo="libreria">
+
+Para pintar el nombre con las letras que coinciden, **`tramos()`** lo corta en pedazos. Con «Barcelona» y `[[0, 2], [4, 8]]` da tres: «Bar» (coincide), «c» (no) y «elona» (coincide). La vista solo tiene que recorrerlos: un `<mark>` para los que coinciden y un `<u>` para los que no.
+
+Recorre las coincidencias ordenadas, con un índice `desde` que dice hasta dónde ya cortaste. Lo que hay entre `desde` y el comienzo de una coincidencia no coincide, y la coincidencia sí. Al final, lo que sobra del nombre tampoco coincide.
+
+<Comprueba>
+
+`npx vitest run src/buscador.test.ts -t "paso 2"` pasa.
+
+</Comprueba>
+
+<Pistas>
+
+- `slice(a, b + 1)`: Fuse da el `hasta` incluido, y `slice` no lo incluye.
+- Ordenar una copia (`[...coincidencias].sort(…)`) y no el array que recibiste: `sort()` cambia el original.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="librerias/04-explorador-de-ciudades" slug="explorador-de-ciudades" prefijo="libreria">
+
+Cuando eliges una ciudad, una línea explica por qué apareció. **`explicar()`** distingue tres casos:
+
+- **Una sola letra cambiada** (mismo largo, una diferencia): *Escribiste una «s» donde va una «c», y Fuse.js igual la encontró.*
+- **Otro nombre de la ciudad**: *«Kyoto» es otro nombre de Kioto.*
+- **Lo demás**: *«medelin» no es igual a «Medellín», pero se parece en un 79 %.*
+
+Para comparar sin que importen las tildes ni las mayúsculas, **`normalizar()`** usa `normalize('NFD')`. Eso separa cada letra de su tilde: «á» pasa a ser «a» seguida de una tilde suelta. Después, `replace(/\p{Diacritic}/gu, '')` borra las tildes sueltas ([Unicode](/biblioteca-estandar/unicode)). Si lo escrito ya es igual al nombre, no hay nada que explicar.
+
+**`coordenadas()`** escribe dónde está: `41,39° N · 2,17° E`. Con `toLocaleString('es')`, el decimal sale con coma.
+
+<Comprueba>
+
+`npx vitest run src/buscador.test.ts -t "paso 3"` pasa.
+
+</Comprueba>
+
+<Pistas>
+
+- `[...escrito].map((letra, i) => [letra, nombre[i]])` arma pares de letras en la misma posición; después, `filter` deja los distintos.
+- Lima está al sur del ecuador y al oeste de Greenwich: su latitud y su longitud son negativas. `Math.abs` quita el signo, y la letra (S, O) dice de qué lado está.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: el mapa y el buscador
+
+<Paso n={4} proyecto="librerias/04-explorador-de-ciudades" slug="explorador-de-ciudades" prefijo="libreria">
+
+En **`src/mapa.ts`**, **`crearMapa()`**:
+
+- **`L.map(contenedor)`** convierte el `<div id="mapa">` en un mapa. `setView([25, -30], 3)` lo centra en el Atlántico, con el mundo entero a la vista.
+- **`L.tileLayer(url, { attribution })`** le dice de dónde sacar las teselas: `{z}` es el zoom, y `{x}` e `{y}`, la columna y la fila del cuadrado. La `attribution` es el texto de abajo a la derecha.
+- Los botones de zoom van arriba a la derecha, porque abajo está «Bajo el capó».
+
+**El mapa oscuro no existe**: es el de OpenStreetMap con un `filter` de CSS en `estilos.css`. `invert(1)` da vuelta los colores, y `hue-rotate(180deg)` devuelve los tonos a su lugar (el mar sigue siendo azul).
+
+**`marcador()`** arma un marcador con **`L.divIcon`**: un `<div>` vacío que pinta el CSS. El icono de siempre de Leaflet es una imagen que Vite no encuentra si no lo configuras. Con un `divIcon`, además, el marcador se ve como quieras. **`volarA()`** usa `flyTo`, que aleja el mapa, lo mueve y vuelve a acercarlo. Si la persona pidió menos movimiento en su sistema, salta sin volar.
+
+En **`main.ts`** empieza el arranque: el CSS de Leaflet (sin él, las teselas salen desordenadas) y `crearMapa()`.
+
+<Comprueba>
+
+Hay un mapa del mundo oscuro: se arrastra, y la rueda del mouse acerca. Abajo a la derecha dice «Leaflet | © OpenStreetMap». En las DevTools, en *Network*, cada vez que te mueves bajan imágenes de `tile.openstreetmap.org`.
+
+</Comprueba>
+
+<Pistas>
+
+- Si el mapa no se ve, mira el alto del `<div>`: Leaflet usa el tamaño que tiene, y un `div` vacío mide 0 de alto. Aquí, el CSS lo estira a toda la pantalla.
+- Prueba sacar el `filter` del CSS: es el mismo mapa, claro.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="librerias/04-explorador-de-ciudades" slug="explorador-de-ciudades" prefijo="libreria">
+
+En **`src/vista.ts`**, **`pintarResultados()`**: un `<li role="option">` por resultado. Cada uno lleva el nombre en tramos (`<mark>` y `<u>`), el país, una barra y el número. El ancho de la barra va en una variable de CSS, `--parecido`, que el CSS usa como `width`. Cada texto entra con `textContent`, nunca como HTML ([El DOM](/navegador/dom)).
+
+El buscador es un **combobox**, el patrón de ARIA para un campo con una lista de sugerencias ([Accesibilidad](/navegador/accesibilidad)). **El foco se queda en el campo**, y el campo avisa:
+
+- **`aria-expanded`**: si la lista está abierta.
+- **`aria-activedescendant`**: el `id` de la opción marcada. Un lector de pantalla la lee como si tuviera el foco.
+- Cada opción tiene **`aria-selected`**: `true` la marcada, y `false` las demás.
+
+En **`main.ts`**: el buscador, y **`buscarAhora()`** con cada `input`. Fuse es rápido: con 84 ciudades tarda menos de un milisegundo, y no hace falta esperar a que la persona deje de escribir.
+
+<Comprueba>
+
+Escribe `barselona`: aparecen las dos Barcelona, Barcelos y Marsella. «Bar» y «elona» van en amarillo, y la «c» en rojo. La primera está marcada. Prueba `bogota`, `kyoto`, `nyc` y `medelin`. Borra todo: la lista se cierra.
+
+</Comprueba>
+
+<Pistas>
+
+- `lista.hidden = resultados.length === 0` cierra la lista sin CSS extra.
+- Escribe `a`: no aparece nada, por `minMatchCharLength: 2`. Con `ba`, aparecen 5 ciudades al 100 %: «ba» está tal cual en Basilea, en Bombay y en Córdoba. Con poco texto, todo se parece.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="librerias/04-explorador-de-ciudades" slug="explorador-de-ciudades" prefijo="libreria">
+
+**`pintarFicha()`** muestra la ciudad elegida y la nota de `explicar()`. La nota está en un `<p aria-live="polite">`: un lector de pantalla la lee sola cuando cambia.
+
+En **`main.ts`**, **`elegir(ciudad, nota)`**: cierra la lista, pone el marcador amarillo, vuela hasta la ciudad y muestra la ficha. Lo usan tres caminos:
+
+- **El teclado**, en el `keydown` del campo: ↓ y ↑ mueven la marcada (con `%`, de la última se vuelve a la primera), **Enter** elige y **Escape** cierra. `e.preventDefault()` evita que las flechas muevan el cursor del texto y que Enter envíe el formulario.
+- **El mouse**: un clic en una opción. Antes, en el `mousedown`, `preventDefault()` evita que el campo pierda el foco al tocar la lista ([Eventos](/navegador/eventos)).
+- En el paso 8, las favoritas.
+
+`capaElegida` es un **`L.layerGroup`**: un grupo de marcadores. `clearLayers()` quita el anterior antes de poner el nuevo.
+
+<Comprueba>
+
+Escribe `barselona`, baja con ↓ hasta la de Venezuela, sube con ↑ y apreta **Enter**: el mapa vuela hasta Barcelona, que queda marcada en amarillo, y la nota dice *Escribiste una «s» donde va una «c»*. Ahora elige con el mouse `nyc`. Escribe algo y apreta **Escape**: la lista se cierra.
+
+</Comprueba>
+
+<Pistas>
+
+- `(activo + 1 + total) % total`: el `+ total` hace que, al subir desde la primera (`-1`), el resto no sea negativo.
+- Prueba sin el `mousedown`: al hacer clic, el foco se va a la lista, y el teclado deja de funcionar hasta que vuelves al campo.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: las favoritas
+
+<Paso n={7} proyecto="librerias/04-explorador-de-ciudades" slug="explorador-de-ciudades" prefijo="libreria">
+
+En **`src/favoritas.ts`**, la base de datos. Una base de IndexedDB tiene **almacenes** (*object stores*), parecidos a tablas:
+
+- **`openDB(nombre, version, { upgrade })`** la abre. **`upgrade()`** corre solo cuando la base no existe, o cuando subes el número de versión. Ahí se crea el almacén **`favoritas`**, con `keyPath: 'id'`: el id de la ciudad es su clave, y guardar dos veces la misma la reemplaza.
+- Un **índice**, `createIndex('guardada', 'guardada')`, permite leerlas ordenadas por cuándo se guardaron: **`getAllFromIndex('favoritas', 'guardada')`**.
+- Las **favoritas iniciales** (Lima, Cusco, Kioto y Lisboa) se ponen en `upgrade()`. Como corre una sola vez, si las borras todas, no vuelven.
+- **`put()`** guarda, **`delete()`** borra. Todo devuelve promesas.
+
+**`DBSchema`** describe la base para TypeScript: qué almacenes hay, qué guarda cada uno y qué índices tiene. Con eso, `db.put('favoritas', 42)` es un error en el editor.
+
+<Comprueba>
+
+`npx vitest run src/favoritas.test.ts` pasa. Las pruebas abren una base nueva cada vez, en la IndexedDB de mentira de `fake-indexeddb`.
+
+</Comprueba>
+
+<Pistas>
+
+- En `upgrade()`, las favoritas iniciales se guardan con `tx.objectStore('favoritas')`, la transacción que recibe. Esa transacción es la que creó el almacén, y no termina hasta que termina `upgrade()`.
+- `guardada: i` para las iniciales (0, 1, 2, 3) y `Date.now()` para las demás: las iniciales quedan primero, en orden.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="librerias/04-explorador-de-ciudades" slug="explorador-de-ciudades" prefijo="libreria">
+
+En **`vista.ts`**, **`pintarFavoritas()`**: un `<li>` por favorita, con un botón para ir y una **×** para quitar. La × lleva un `aria-label`, «Quitar Lima de las favoritas», porque «×» solo no le dice nada a un lector de pantalla. **`marcarGuardada()`** cambia el botón de la ficha con **`aria-pressed`**: es un botón que se prende y se apaga, y el CSS lo pinta según ese atributo.
+
+En **`main.ts`**:
+
+- **`await abrir(…)`** y **`await listar(db)`** en el nivel de arriba del módulo: en un módulo de JavaScript, `await` funciona fuera de una función.
+- **`mostrarFavoritas()`** pinta la lista y pone un punto blanco por favorita en el mapa, en su propia capa.
+- **`guardarOQuitar()`**: si ya estaba, la quita, y si no, la guarda. Después vuelve a leer todo de la base y lo pinta. Así lo que se ve **siempre sale de IndexedDB**.
+- Un solo `click` en la lista atiende todos los botones: `closest('button')` dice cuál se tocó, y `closest('li')`, de qué ciudad.
+
+<Comprueba>
+
+Abajo están Lima, Cusco, Kioto y Lisboa, y sus puntos blancos en el mapa. Elige Barcelona y toca **Guardar**: el botón dice «Guardada» y Barcelona se suma abajo. Recarga: sigue ahí. Toca «Kioto» abajo: el mapa vuela a Japón. En las DevTools, en *Application → IndexedDB → explorador → favoritas*, están las cinco. Quítalas todas y recarga: no vuelven.
+
+</Comprueba>
+
+<Pistas>
+
+- Para que vuelvan las iniciales, borra la base entera: en *Application → IndexedDB → explorador*, «Delete database». La próxima vez, `upgrade()` corre de nuevo.
+- Después de quitar una, el foco pasa a la primera favorita que queda. Si no, se perdería con el botón borrado, y quien usa el teclado tendría que empezar de nuevo desde arriba.
+
+</Pistas>
+
+</Paso>
+
+### Parte D: mirar adentro
+
+<Paso n={9} proyecto="librerias/04-explorador-de-ciudades" slug="explorador-de-ciudades" prefijo="libreria">
+
+Abajo a la derecha, **«Bajo el capó»** muestra la última vez que la app le pidió algo a cada librería, qué le pidió y cuánto tardó:
+
+- *Fuse.js*: `fuse.search('barselona')`, *4 resultados · 0,3 ms*
+- *idb*: `db.put('favoritas', { id: 'barcelona', … })`, *5 favoritas · 4,1 ms*
+
+**`pintarCapo()`** pone el código en un `<code>` y el dato al lado. En **`main.ts`**, **`performance.now()`** antes y después mide el tiempo, en milisegundos con decimales. `Date.now()` no sirve aquí: solo cuenta milisegundos enteros.
+
+<Comprueba>
+
+Escribe `kyoto`: el panel dice cuántos resultados encontró y en cuánto tiempo. Guarda y quita una ciudad: aparecen `db.put` y `db.delete`. Fíjate en los números: buscar entre 84 ciudades tarda menos de un milisegundo, y guardar en IndexedDB, varios. Por eso IndexedDB es **asíncrona**: mientras guarda, la página sigue respondiendo.
+
+</Comprueba>
+
+<Pistas>
+
+- `cuantas(n, 'favorita')` agrega la «s» si no es 1.
+- El tiempo de Fuse se mide solo alrededor de `buscar()`: pintar la lista no es tiempo de Fuse.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="librerias/04-explorador-de-ciudades" slug="explorador-de-ciudades" prefijo="libreria">
+
+El `threshold` no tiene un valor correcto. **La tolerancia** deja elegir entre tres: **poco** (0,1), **algo** (0,4) y **mucho** (0,6). En **`buscador.ts`**, `UMBRALES` y **`leerTolerancia()`**, que lee la elección guardada en `localStorage`. Es un texto chico: no hace falta IndexedDB para eso.
+
+`leerTolerancia()` desconfía de lo guardado, y para eso usa **`Object.hasOwn(UMBRALES, guardada)`**, no `guardada in UMBRALES`. `in` también mira lo heredado: `'toString' in UMBRALES` da `true`, porque todo objeto hereda `toString` ([Prototipos](/objetos/prototipos)).
+
+En **`main.ts`**: al arrancar se lee la tolerancia y se marca su opción. Al cambiarla, se guarda, se arma **otro `Fuse`** con el umbral nuevo y se vuelve a buscar. Las opciones de Fuse se fijan al crearlo: para cambiar el `threshold`, se crea otro.
+
+<Comprueba>
+
+`npx vitest run src/buscador.test.ts` pasa entero. Escribe `barselona` y elige **Poco**: no aparece nada. Con **Mucho**, aparece una quinta ciudad. Recarga: la tolerancia sigue elegida. `npm run revisar` pasa entero.
+
+</Comprueba>
+
+<Pistas>
+
+- Prueba `medelin` con las tres: con poco no aparece nada, aunque se parece en un 79 %. El parecido y el umbral no son la misma escala: Fuse calcula el puntaje con más cosas que las letras.
+- Un `change` en el `<fieldset>` alcanza para los tres radios: el evento sube desde el que cambió.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A buscar con **Fuse.js**: las claves con su peso, el `threshold`, las tildes y qué letras coinciden.
+- A mostrar un mapa con **Leaflet**: las teselas de OpenStreetMap con su atribución, marcadores hechos con CSS y `flyTo`, que respeta a quien pidió menos movimiento.
+- A guardar en **IndexedDB** con **idb**: un almacén con su clave, un índice, `upgrade()` que corre una sola vez, y los tipos de la base con `DBSchema`.
+- A probar IndexedDB en Node con **fake-indexeddb**.
+- El patrón **combobox**: el foco en el campo, `aria-activedescendant`, y elegir con el teclado o con el mouse.
+- Por qué `Object.hasOwn` y no `in` para revisar datos guardados.
+
+## Llévalo más lejos
+
+Ideas para seguir sin guía:
+
+- **Notas por ciudad:** que cada favorita tenga una nota («ir en mayo»). Sube la versión de la base a 2, y en `upgrade()` revisa `oldVersion` para no volver a crear lo que ya existe.
+- **Agrupar los marcadores:** con muchas favoritas, el plugin `Leaflet.markercluster` junta los puntos cercanos en uno con un número.
+- **Buscar por país:** agrega `pais` a las `keys` de Fuse, con poco peso. ¿Qué pasa al escribir «peru»?
+- **Un enlace por ciudad:** que elegir una cambie la dirección (`#barcelona`), y que abrir esa dirección la elija ([Navegación](/navegador/navegacion)).
+- **Muchas más ciudades:** baja una lista de miles de ciudades en JSON y búscalas. ¿Cuánto tarda Fuse ahora? Mira «Bajo el capó».
