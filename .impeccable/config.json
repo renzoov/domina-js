@@ -686,6 +686,24 @@
         ],
         "createdAt": "2026-12-07T16:37:15.717Z",
         "reason": "falso positivo: los tamaños están en src/estilos.css, que carga main.ts, y el detector no lo lee (buscador 28px, ficha 24px, texto 15px)"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "proyectos/librerias/05-panel-del-clima/final/index.html"
+        ],
+        "createdAt": "2026-12-07T17:17:44.371Z",
+        "reason": "falso positivo: los tamaños están en src/estilos.css, que carga main.ts, y el detector no lo lee (h1 hasta 64px, títulos de tarjeta 20px, texto 15px)"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "proyectos/librerias/05-panel-del-clima/inicial/index.html"
+        ],
+        "createdAt": "2026-12-07T17:17:44.534Z",
+        "reason": "falso positivo: los tamaños están en src/estilos.css, que carga main.ts, y el detector no lo lee (h1 hasta 64px, títulos de tarjeta 20px, texto 15px)"
       }
     ]
   }
