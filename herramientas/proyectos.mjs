@@ -136,7 +136,7 @@ const usaModulos = (dirFinal) => /type="module"/.test(readFileSync(join(dirFinal
 const usaWorker = (dirFinal) => {
   if (!existsSync(join(dirFinal, 'app.js'))) return false;
   const codigo = readFileSync(join(dirFinal, 'app.js'), 'utf8');
-  return /new Worker\(/.test(codigo) && /fetch\(/.test(codigo);
+  return /new Worker\(/.test(codigo) && /\bfetch\(/.test(codigo);
 };
 /** ¿El app.js guarda en el disco privado del navegador (OPFS)? Chromium no lo deja usar con file:// */
 const usaOpfs = (dirFinal) => existsSync(join(dirFinal, 'app.js')) && /navigator\.storage\.getDirectory\(/.test(readFileSync(join(dirFinal, 'app.js'), 'utf8'));
