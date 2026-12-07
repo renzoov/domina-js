@@ -50,8 +50,8 @@ export const proyectosLib: ProyectoLib[] = [
     resumen: 'Una libreta en Markdown con vista previa. Una nota trampa trae un ataque XSS, y DOMPurify lo desarma.',
     librerias: ['marked', 'DOMPurify'], publicado: true },
   { numero: 3, slug: 'planificador-animado', titulo: 'Planificador del día animado', nivel: 'facil', tamano: 'ancho',
-    resumen: 'Tareas que se arrastran entre mañana, tarde y noche, también con el dedo, animadas con una línea de tiempo.',
-    librerias: ['SortableJS', 'GSAP'] },
+    resumen: 'Tareas que se arrastran entre mañana, tarde y noche, también con el dedo, y un reloj de 24 horas que GSAP acomoda solo.',
+    librerias: ['SortableJS', 'GSAP'], publicado: true },
 
   // ── Intermedio ──
   { numero: 4, slug: 'explorador-de-ciudades', titulo: 'Explorador de ciudades', nivel: 'intermedio', tamano: 'tercio',

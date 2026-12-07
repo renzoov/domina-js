@@ -1,0 +1,377 @@
+---
+slug: planificador-animado
+carpeta: librerias/03-planificador-animado
+horas: 5
+intro: 'Mi día es un planificador. Las tareas se arrastran entre la mañana, la tarde y la noche, <b>con el mouse, con el dedo o con el teclado</b>, y la hora de cada una se recalcula sola. Al centro, el día entero es un <b>reloj de 24 horas</b>, con un arco por tarea. Cuando sueltas una, <b>SortableJS</b> la deja en su lugar y <b>GSAP</b> lleva su arco despacio hasta su hora nueva. Toda la pantalla entra con una línea de tiempo de GSAP. <b>El HTML, el CSS, los datos de ejemplo y las pruebas ya están hechos</b>: tú escribes el código en 10 pasos.'
+lecciones: [herramientas/npm, herramientas/vite, herramientas/typescript, herramientas/testing, navegador/arrastrar-y-soltar, navegador/estilos-y-animacion, navegador/canvas-y-svg, navegador/accesibilidad, navegador/guardar-datos]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+import Oficial from '../../components/Oficial.astro';
+
+## Lo nuevo de este proyecto
+
+### Arrastrar sin pelear con el navegador
+
+En [Arrastrar y soltar](/navegador/arrastrar-y-soltar) viste la API de HTML: `draggable`, `dragstart`, `dragover` y `drop`. Sirve, pero para **ordenar listas** se queda corta:
+
+- **No funciona con el dedo.** En los teléfonos, la API de arrastrar de HTML casi no existe.
+- **No hay hueco.** Mientras arrastras, las demás tareas no se corren para hacerle sitio: eso lo tendrías que programar tú, midiendo cada elemento.
+- **Calcular la posición** donde cae, entre qué dos tareas, también es tuyo.
+
+**SortableJS** hace todo eso con una línea por lista: `Sortable.create(lista, { … })`. Con el mouse usa la API de HTML, y con el dedo usa los eventos táctiles. Las tareas se corren solas, animadas, y al soltar te dice en qué lista y en qué posición cayó.
+
+### Animar con una línea de tiempo
+
+Con CSS ya puedes animar ([Estilos y animación](/navegador/estilos-y-animacion)): una transición, o un `@keyframes`. Se complica cuando quieres **una secuencia**: primero las listas, después las tareas una por una, mientras se dibujan los arcos del reloj. Con CSS tendrías que calcular a mano el `animation-delay` de cada elemento.
+
+**GSAP** anima con JavaScript, y pone las animaciones en fila en una **línea de tiempo**:
+
+```ts
+gsap.timeline()
+  .from('.grupo', { y: 24, autoAlpha: 0, stagger: 0.12 }) // las listas, una tras otra
+  .from('.tarea', { x: -20, autoAlpha: 0, stagger: 0.04 }, '<0.2'); // las tareas, 0,2 s después
+```
+
+Y anima **cualquier número**, no solo CSS. En el paso 9 vas a animar dos números, la hora de inicio y la de fin de una tarea, y con cada cuadro vas a volver a dibujar su arco.
+
+<Oficial enlaces={[{ nombre: 'SortableJS', url: 'https://github.com/SortableJS/Sortable#readme' }, { nombre: 'GSAP', url: 'https://gsap.com/docs/v3/' }]} />
+
+### El reloj es SVG hecho con código
+
+El reloj es un `<svg>` que se dibuja entero desde TypeScript ([Canvas y SVG](/navegador/canvas-y-svg)). Cada tarea es un `<path>` con un trazo grueso, y su forma la dice el atributo `d`:
+
+```
+M544.1 349.5 A226 226 0 0 1 535.5 388
+```
+
+Es el arco de «Correr en el malecón», de 06:30 a 07:10. `M` va al punto donde empieza el arco, y `A` dibuja un arco de círculo hasta el punto final. Para saber dónde cae una hora en el círculo se usa seno y coseno: eso es todo `reloj.ts`, y Vitest lo prueba.
+
+### Los archivos del proyecto
+
+```
+src/
+  dia.ts        las tareas, los tres momentos, el horario, mover; guardar   ← todos lo usan
+  reloj.ts      de minutos a ángulos y puntos, el «d» de cada arco
+  vista.ts      las tres listas, el resumen, el reloj y la hora del centro   ← dia, reloj
+  arrastre.ts   SortableJS, y el teclado                                     ← dia
+  animar.ts     GSAP: la entrada y el reloj que se acomoda                   ← vista
+  main.ts       junta todo: guarda el día y decide qué pasa al soltar        ← todos
+public/
+  fotos/        la mañana, la tarde y la noche en Lima
+```
+
+Como en los proyectos 1 y 2, **lo que decide no toca la pantalla**: `horario()`, `mover()` o `arco()` reciben datos y devuelven datos, y Vitest los prueba en Node. Los pasos 1 a 4 se comprueban con las pruebas, y desde el 5 cada paso tiene su bloque y **unas líneas en `main.ts`**.
+
+## Antes de empezar
+
+1. **Necesitas Node 20.19 o más nuevo** (`node --version`).
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **En una terminal, en esa carpeta, corre `npm install`.** Baja SortableJS y GSAP, y Vite, TypeScript, Vitest y ESLint, a `node_modules/`.
+4. **Corre `npm run dev`** y abre http://localhost:5173. Están los títulos de la mañana, la tarde y la noche, las fotos y el formulario, pero ninguna tarea ni reloj. Déjalo corriendo.
+
+Las dos librerías están en `package.json` con la versión fija, sin `^`. En un proyecto tuyo, las agregarías con `npm install sortablejs gsap`. GSAP trae sus tipos de TypeScript. SortableJS no: los tipos vienen aparte, en `@types/sortablejs`, que es una dependencia de desarrollo porque solo los usa el editor ([npm y dependencias](/herramientas/npm)).
+
+<Nota tipo="consejo">
+**En `inicial/`, `npm run tipos` da errores**: las pruebas importan cosas que todavía no escribiste. Es normal, y se van yendo paso a paso. `npm run dev` funciona igual, porque Vite no revisa los tipos.
+</Nota>
+
+## El paso a paso
+
+### Parte A: el día, en datos
+
+<Paso n={1} proyecto="librerias/03-planificador-animado" slug="planificador-animado" prefijo="libreria">
+
+En **`src/dia.ts`**, qué es un día: **tres listas de tareas**, una por momento. El orden de cada lista es el orden en que las vas a hacer, y eso es lo que el arrastre va a cambiar.
+
+- Una **`Tarea`** tiene id, título, minutos, icono y, si quieres, la **`hora`** a la que te gustaría empezarla, en minutos desde la medianoche: las 6:30 son `390`. Trabajar en minutos hace fáciles las cuentas: sumar 40 minutos es `+ 40`.
+- **`Dia`** es `Record<Momento, Tarea[]>`: un objeto con una clave por momento. TypeScript avisa si te falta una.
+- **`INFO`** dice el tramo de cada momento (la mañana va de 6 a 12) y a qué hora empieza ese tramo si ninguna tarea pide otra.
+
+Abajo, **`copiar()`** con `structuredClone`, que copia también los objetos de adentro, y dos funciones para escribir: **`hhmm(390)`** da `06:30`, y **`duracion(125)`** da `2 h 05`.
+
+<Comprueba>
+
+`npx vitest run src/dia.test.ts -t "paso 1"` pasa: el día de ejemplo tiene tres tareas por momento, `hhmm(1440)` da `00:00` y cambiar la copia no toca el ejemplo.
+
+</Comprueba>
+
+<Pistas>
+
+- `Math.floor(minutos / 60) % 24`: el `% 24` hace que las 24:00 se escriban `00`.
+- Sin `structuredClone`, `{ ...EJEMPLO }` copiaría solo el primer nivel: las tareas serían las mismas, y mover una en la copia la movería en el ejemplo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="librerias/03-planificador-animado" slug="planificador-animado" prefijo="libreria">
+
+En el mismo archivo, **`horario(dia)`**: a qué hora cae cada tarea. Recorre cada momento en orden, y la regla es una sola:
+
+> Una tarea empieza a la hora que pidió, salvo que la anterior todavía no haya terminado. Entonces empieza cuando termina la anterior, más un respiro de 15 minutos.
+
+La primera de un momento, si no pidió hora, empieza cuando empieza su momento: la noche, a las 19:00. Una hora pedida que no cae en su momento no cuenta: si «Regar las plantas» pedía las 20:30 y la mueves a la mañana, esa hora ya no sirve. Y si una tarea termina después de que se acaba su momento, queda marcada como **`pasada`**.
+
+`horario()` devuelve un **`Bloque`** por tarea: la tarea, su momento, su inicio y su fin. No cambia el día: la hora no se guarda, **se calcula cada vez**. Así nunca hay una hora vieja guardada que ya no coincide con el orden.
+
+**`totales()`** suma los minutos de cada momento, para el resumen.
+
+<Comprueba>
+
+`npx vitest run src/dia.test.ts -t "paso 2"` pasa. Lee la segunda prueba: si «Revisar los correos» pide las 06:40, pero correr termina a las 07:10, empieza a las 07:25.
+
+</Comprueba>
+
+<Pistas>
+
+- `Math.max(pedida, libre + RESPIRO)`: la más tarde de las dos. Cuando no hay hora pedida, `pedida` es `0`, y gana siempre la otra.
+- `libre` es el minuto en que termina la última tarea del momento. Arranca en `empieza`, y sin respiro para la primera.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="librerias/03-planificador-animado" slug="planificador-animado" prefijo="libreria">
+
+**`mover(dia, id, a)`** es lo que pasa cuando sueltas una tarea: la saca de su lista y la mete en la lista y la posición de `a`, un **`Lugar`** (`{ momento, indice }`). Trabaja sobre una copia y **devuelve un día nuevo**. Como en el proyecto 1, una función que no cambia lo que recibe es fácil de probar, y fácil de deshacer.
+
+La tarea movida **olvida su `hora`**: ahora manda el lugar donde la soltaste. Si no, una tarea que pedía las 10:30 y la subes al primer lugar seguiría cayendo a las 10:30.
+
+**`donde()`** dice en qué momento y posición está una tarea, y **`vecino()`** calcula adónde va con el teclado: un lugar más arriba o más abajo, y en el borde de una lista, **al final de la anterior o al principio de la siguiente**. Así, con solo dos teclas, una tarea puede recorrer el día entero.
+
+<Comprueba>
+
+`npx vitest run src/dia.test.ts -t "paso 3"` pasa. Mover «Regar las plantas» al final de la mañana la deja a las 10:55, después del dentista. Y `vecino()` de «Comprar pan» hacia abajo es el primer lugar de la noche.
+
+</Comprueba>
+
+<Pistas>
+
+- `splice(indice, 1)` saca un elemento y lo devuelve en un array; `splice(indice, 0, tarea)` mete uno sin sacar nada.
+- En la misma lista, la posición que recibes es la **final**: primero se saca y después se mete. Es lo mismo que te va a dar SortableJS.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="librerias/03-planificador-animado" slug="planificador-animado" prefijo="libreria">
+
+En **`src/reloj.ts`**, la geometría. El reloj tiene las 00:00 arriba y las 12:00 abajo, y avanza como las agujas. Un día son 1440 minutos y una vuelta son `2π`, así que **`angulo(minutos)`** es `minutos / 1440 * 2π`. Se le resta un cuarto de vuelta porque en SVG el ángulo 0 apunta a la derecha, no arriba.
+
+**`punto(minutos, radio)`** pasa ese ángulo a coordenadas: `x = centro + radio · cos`, `y = centro + radio · sin`. En SVG la `y` crece hacia abajo, y por eso el reloj gira en el sentido de las agujas.
+
+**`arco(inicio, fin)`** arma el `d` del `<path>`. Los números de `A` son el radio dos veces (en x y en y), una rotación, **si es el arco largo** (más de media vuelta) y **el sentido** (`1`: como las agujas). Una tarea no llega a media vuelta, pero el día de la prueba sí.
+
+**`separar()`** es para las etiquetas: recibe sus alturas, de arriba abajo, y empuja hacia abajo las que quedan a menos de 24 píxeles de la anterior. Sin eso, «Llamar al dentista» y una tarea que cae justo después se pisan.
+
+<Comprueba>
+
+`npx vitest run src/reloj.test.ts` pasa: el arco de 00:00 a 06:00 va de arriba a la derecha.
+
+</Comprueba>
+
+<Pistas>
+
+- Si las 06:00 te salen abajo, te falta restar el cuarto de vuelta (`Math.PI / 2`).
+- `r1` redondea a un decimal: un `d` con números como `544.0716346` pesa más y no se ve mejor.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: la pantalla
+
+<Paso n={5} proyecto="librerias/03-planificador-animado" slug="planificador-animado" prefijo="libreria">
+
+En **`src/vista.ts`**, **`pintarListas(dia, bloques)`**: un `<li class="tarea">` por bloque, en la lista de su momento, con su icono, su título, su hora y un asa ⋮⋮. Cada una lleva su id en **`data-id`**: al soltarla, es lo único que se necesita para saber cuál era. Y lleva **`tabIndex = 0`**, para poder llegar a ella con Tab: en el paso 7 la vas a mover con el teclado.
+
+El título entra con `textContent`: una tarea llamada `<b>hola</b>` se ve tal cual. Los iconos entran con `innerHTML`, pero son SVG escritos en el mismo archivo, no algo que escribió alguien ([El DOM](/navegador/dom)).
+
+**`pintarResumen(dia)`** pone en las fotos y en la tarjeta de la derecha cuántas tareas y cuánto tiempo tiene cada momento.
+
+En **`main.ts`** empieza el arranque: el día, y **`pintar()`**, que calcula el horario y dibuja. Todo lo que se ve sale de `dia`: cada vez que cambie, se llama a `pintar()`.
+
+<Comprueba>
+
+Se ven las nueve tareas, cada una con su hora: «Correr en el malecón, 06:30 · 40 min». Las fotos dicen «3 tareas · 1 h 20», «3 tareas · 2 h 45» y «3 tareas · 1 h 25».
+
+</Comprueba>
+
+<Pistas>
+
+- `replaceChildren(...lista)` cambia todos los hijos de una vez. Volver a dibujar la lista entera cada vez es simple, y con nueve tareas es instantáneo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="librerias/03-planificador-animado" slug="planificador-animado" prefijo="libreria">
+
+**`pintarReloj(svg, bloques, ahora)`** dibuja el reloj entero, en capas: un anillo de fondo, los tres tramos del día apenas marcados, las horas cada 3, **un arco por tarea** con el color de su momento, las etiquetas afuera y un punto en la hora de ahora.
+
+Los elementos de SVG se crean con **`createElementNS`**, con el «espacio de nombres» de SVG. Con `createElement('path')` saldría una etiqueta HTML llamada `path`, que no dibuja nada. **`crear()`** junta eso con los atributos.
+
+Las etiquetas se reparten **por lado**: las de la derecha se alinean al principio (`text-anchor: start`) y las de la izquierda al final. Cada lado se ordena de arriba abajo y pasa por `separar()`. Una línea fina, la guía, une cada etiqueta con su arco, por si `separar()` la alejó.
+
+**`pintarHora()`** pone en el centro la hora de ahora, si es de la mañana, de la tarde o de la noche, y la tarea que sigue: «Llamar al dentista, en 48 min».
+
+En **`main.ts`**: `pintar()` dibuja también el reloj y la hora, y cada 20 segundos se mueven solos la hora y el punto de «ahora».
+
+<Comprueba>
+
+El reloj tiene nueve arcos: amarillos abajo a la derecha (la mañana), naranjas abajo a la izquierda (la tarde) y lavanda arriba a la izquierda (la noche). En el centro está tu hora. Achica la ventana hasta el ancho de un teléfono: el reloj pasa debajo de las listas y las etiquetas se esconden, porque ahí las tareas ya se leen en la lista.
+
+</Comprueba>
+
+<Pistas>
+
+- El `viewBox` del SVG recorta el anillo, y las etiquetas quedan afuera. Se ven igual porque el CSS le pone `overflow: visible`.
+- `findLast` busca desde el final: la última parte del día que ya empezó.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: arrastrar y animar
+
+<Paso n={7} proyecto="librerias/03-planificador-animado" slug="planificador-animado" prefijo="libreria">
+
+En **`src/arrastre.ts`**, **`activarArrastre()`**: un `Sortable.create()` por lista, con estas opciones:
+
+| Opción | Qué hace |
+| --- | --- |
+| `group: 'dia'` | Las tres listas son del mismo grupo: una tarea puede pasar de una a otra |
+| `animation: 150` | Las demás tareas se corren en 150 ms para hacerle sitio, en vez de saltar |
+| `delay: 200`, `delayOnTouchOnly: true` | Con el dedo, hay que mantener apretada la tarea 200 ms. Si no, querer desplazar la página arrastraría la tarea que tocaste. Con el mouse, arrastra al instante |
+| `ghostClass`, `chosenClass`, `dragClass` | Las clases del hueco donde va a caer, de la tarea elegida y de la copia que vuela. El CSS las pinta |
+| `onMove` | Mientras arrastras: marca el momento que la va a recibir |
+| `onEnd` | Al soltar: `e.to` es la lista donde cayó y `e.newIndex`, su posición |
+
+Cada lista tiene un **`data-momento`** en el HTML: con eso, `onEnd` sabe a qué momento fue.
+
+**Arrastrar no sirve a todos.** Hay gente que no usa mouse ni pantalla táctil ([Accesibilidad](/navegador/accesibilidad)). **`activarTeclado()`** escucha `keydown` en las listas: con **Alt + ↑** o **Alt + ↓**, la tarea que tiene el foco se mueve.
+
+En **`main.ts`**, **`cambiar(id, a, como)`** es el único lugar donde una tarea cambia de sitio. Lo usan las dos formas: `mover()`, `pintar()`, y si fue con el teclado, el foco vuelve a la tarea.
+
+<Comprueba>
+
+Arrastra «Regar las plantas» al final de la mañana: mientras arrastras, la mañana se marca con una línea punteada, y queda un hueco amarillo donde va a caer. Al soltarla dice **10:55**, y su arco salta al lado del dentista. Ahora haz Tab hasta «Comprar pan» y apreta **Alt + ↓**: pasa a ser la primera de la noche, a las 19:00, y «Cocinar lentejas» se corre a las 19:30. En las DevTools, emula un teléfono y arrastra con el «dedo»: tienes que mantenerla apretada.
+
+</Comprueba>
+
+<Pistas>
+
+- Sortable ya movió el `<li>` en la página cuando llama a `onEnd`. Igual se vuelve a dibujar todo con `pintar()`: así la página **siempre sale de `dia`**, y no hay dos verdades.
+- `return true` en `onMove` deja soltar. Si devuelves `false`, ahí no se puede: así podrías no dejar que entren más de 5 tareas en un momento.
+- `e.preventDefault()` en el teclado: sin eso, Alt + ↑ también desplazaría la página.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="librerias/03-planificador-animado" slug="planificador-animado" prefijo="libreria">
+
+En **`src/animar.ts`**, **`entrar(app)`**: la entrada de toda la pantalla, en una sola línea de tiempo.
+
+- **`gsap.from(elementos, { y: 24, autoAlpha: 0 })`** anima **desde** esos valores **hasta** como ya está el elemento. Por eso sirve para entrar, sin tocar el CSS. **`autoAlpha`** es `opacity` más `visibility`: con 0, el elemento tampoco se puede tocar ni enfocar.
+- **`stagger: 0.04`** reparte el mismo tween entre muchos elementos: cada tarea entra 0,04 s después que la anterior.
+- **El último argumento dice dónde va** cada tween en la línea: sin nada, cuando termina el anterior; `'<0.2'`, 0,2 s después de que **empezó** el anterior; `0.3`, en el segundo 0,3 exacto; `'>-0.4'`, 0,4 s antes de que termine el anterior.
+- **Los arcos se dibujan.** El trazo es una raya del largo del arco (`strokeDasharray`), corrida su largo entero (`strokeDashoffset`), así que no se ve. Al llevar el corrimiento a 0, aparece de punta a punta. El largo de cada arco es distinto: un **valor con función** le pregunta a cada uno su `getTotalLength()`.
+
+**`revert()`** deja todo como estaba antes de la animación anterior, para poder repetirla. Y si la persona pidió **menos movimiento** en su sistema (`prefers-reduced-motion`), no se anima nada.
+
+En **`main.ts`**: `entrar()` al arrancar, y con el botón «Repetir la entrada».
+
+<Comprueba>
+
+Recarga: entran las listas, una tras otra, después las tareas; los arcos se dibujan alrededor del reloj; la hora salta un poco y las fotos suben. Toca «Repetir la entrada». En las DevTools, en *Rendering*, activa **Emulate CSS prefers-reduced-motion: reduce** y recarga: todo aparece quieto.
+
+</Comprueba>
+
+<Pistas>
+
+- Para ver la línea de tiempo en cámara lenta, agrega `.timeScale(0.25)` al final de la cadena.
+- GSAP también tiene `gsap.matchMedia()`, que arma y desarma animaciones según una consulta de medios. Aquí alcanza con preguntar una vez, al empezar.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="librerias/03-planificador-animado" slug="planificador-animado" prefijo="libreria">
+
+Hasta ahora, al soltar una tarea su arco **salta**. **`animarCambio(svg, antes, bloques, movida)`** lo hace viajar.
+
+`pintar()` ya dibujó el reloj nuevo, con cada arco en su hora final. `animarCambio` recibe **dónde estaba cada arco antes** (su inicio y su fin, en minutos) y, para cada arco que cambió, **anima esos dos números** hasta los de ahora:
+
+```ts
+const t = { inicio: 1230, fin: 1240 };       // las 20:30, antes
+gsap.to(t, { inicio: 655, fin: 665,          // las 10:55, ahora
+  onUpdate: () => arco.setAttribute('d', arcoDe(t.inicio, t.fin)) });
+```
+
+GSAP no sabe nada de relojes ni de arcos: cambia las propiedades de un objeto cualquiera, un poco en cada cuadro, y **`onUpdate`** se llama en cada cuadro. Ahí el arco se vuelve a calcular con `arcoDe()`, la función del paso 6. Las tareas que se corrieron para hacerle sitio también viajan, un poco más rápido. La tarea movida brilla en la lista, y las etiquetas que cambiaron aparecen al final.
+
+En **`main.ts`**, `cambiar()` guarda el horario de **antes** de mover, llama a `animarCambio` y anota en **«Lo último que pasó»** lo que hizo cada librería:
+
+- *El teclado movió «Revisar los correos» dentro de la mañana, al lugar 3.*
+- *GSAP llevó su arco de las 08:00 a las 10:55 en 0,9 s.*
+
+<Comprueba>
+
+Arrastra «Regar las plantas» al final de la mañana: su arco recorre medio reloj, de la noche a la mañana. Mueve «Comprar pan» a la noche: «Cocinar lentejas» se corre de las 19:00 a las 19:30, y su arco también se mueve. El registro de la derecha lo cuenta. Con *prefers-reduced-motion*, los arcos saltan directo a su lugar.
+
+</Comprueba>
+
+<Pistas>
+
+- El nombre del parámetro es `antes`, no el reloj de antes: el reloj ya está dibujado de nuevo. Solo se necesitan los números.
+- Un arco que da la vuelta por las 00:00 no existe en este día: ningún momento cruza la medianoche, y por eso basta con animar dos números.
+
+</Pistas>
+
+</Paso>
+
+### Parte D: tu día
+
+<Paso n={10} proyecto="librerias/03-planificador-animado" slug="planificador-animado" prefijo="libreria">
+
+En **`dia.ts`**, **`guardar`** y **`cargar`**, como en el proyecto 2: el día viaja como JSON en `localStorage` ([Guardar datos](/navegador/guardar-datos)), y **`cargar()` desconfía**. Revisa que estén los tres momentos y que cada tarea tenga id, título y minutos. Si algo falta, o no es JSON, vuelve a una copia del día de ejemplo. **`tareaNueva()`** arma una tarea con `crypto.randomUUID()` como id.
+
+En **`main.ts`**: al arrancar se carga el día, y `pintar()` lo guarda cada vez. El formulario de abajo a la izquierda agrega una tarea **al final** del momento elegido. `horario()` le pone su hora, y `animarCambio` dibuja su arco desde cero, porque antes no tenía. «Volver al día de ejemplo» deja todo como al principio y repite la entrada.
+
+<Comprueba>
+
+`npx vitest run src/dia.test.ts` pasa entero. Agrega «Pagar la luz», de 15 minutos, en la noche: aparece abajo de todo, a las 22:45, y su arco se dibuja. Mueve un par de tareas y recarga: el día sigue igual. En las DevTools, en *Application → Local Storage*, está `planificador-del-dia`. `npm run revisar` pasa entero.
+
+</Comprueba>
+
+<Pistas>
+
+- `{ ...dia, [momento]: [...dia[momento], tarea] }` arma un día nuevo con la tarea agregada, sin cambiar el de antes. El `[momento]` entre corchetes es una clave calculada.
+- Agrega una tarea de una hora en la tarde: cae a las 18:00 y termina a las 19:00, después de que se acaba la tarde. Se pone roja: «se pasa».
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A usar **SortableJS** para ordenar y pasar tareas entre listas, con su hueco y su animación, y con una espera para el dedo.
+- Por qué arrastrar **siempre necesita una alternativa con teclado**, y cómo hacer que las dos formas pasen por la misma función.
+- A guardar el **orden** y **calcular** las horas, en vez de guardarlas: así nunca quedan viejas.
+- A animar con **GSAP**: `from`, `stagger`, la línea de tiempo con sus posiciones, `revert()` y el respeto por `prefers-reduced-motion`.
+- Que GSAP anima **cualquier número**, y con `onUpdate` puedes animar lo que quieras: aquí, arcos de SVG.
+- A dibujar un **reloj en SVG** con seno, coseno y el comando `A` de un `<path>`.
+
+## Llévalo más lejos
+
+Ideas para seguir sin guía:
+
+- **Un tope por momento:** con `onMove`, no dejes soltar una tarea en un momento que ya está lleno (si devuelves `false`, no se puede).
+- **Borrar arrastrando:** agrega una papelera, una lista más con `group: { name: 'dia', pull: false }`, que acepta tareas pero no las devuelve.
+- **Tareas hechas:** un clic marca la tarea como hecha. Con GSAP, su arco se pone gris y el contador de la foto baja.
+- **Flip:** con el plugin `Flip` de GSAP, al cambiar de lugar las tareas de la lista vuelan a su posición nueva, en vez de aparecer ahí.
+- **Arrastrar en el reloj:** que el arco se pueda arrastrar por el círculo para cambiar la hora de la tarea, con `Draggable` de GSAP.
