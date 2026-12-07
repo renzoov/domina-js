@@ -251,6 +251,8 @@ Pasa el show de marinera de Ideas a Por hacer con el botón del panel. Intenta p
 
 - `const [tarea] = nuevo.tareas.splice(desde, 1)` la saca y te la da. Busca la posición de destino **después** de sacarla: si no, al mover dentro de la misma fila te corres un lugar.
 - `class ErrorDeMovida extends Error {}` alcanza: en el `catch`, `error instanceof ErrorDeMovida` distingue un «no se puede» de un error de verdad, que se vuelve a lanzar.
+- Para llenar el formulario al editar, `form.elements.namedItem('titulo')` te da el campo por su `name`. Un `<input type="date">` usa el mismo formato que `vence`, «2026-12-08», así que el valor pasa tal cual; vacío, se guarda `null`.
+- Al cerrarse, el diálogo le devuelve el foco al botón que lo abrió. Pero `pintar()` ya cambió el panel y ese botón no existe: por eso, en el evento `close`, el foco va al «Editar» nuevo.
 
 </Pistas>
 
@@ -469,7 +471,7 @@ Abre http://localhost:4173, recarga una vez, y en las herramientas del navegador
 
 Ideas para seguir sin guía:
 
-- **Editar una tarea:** un botón «Editar» en el panel que abra el diálogo con los datos de la tarea. Con `cambiar`, deshacer funciona solo.
+- **Editar la lista:** «Editar» cambia el título, la etiqueta, la persona y la fecha, pero no la lista. Agrégale al diálogo un campo para sumar líneas y un botón para quitar cada una. Si cada cambio pasa por `cambiar`, deshacer funciona solo.
 - **Publicarla:** sube `dist/` a Cloudflare Pages o Netlify. Es una carpeta de archivos: no necesita servidor.
 - **Integración continua:** un GitHub Action que corra `npm run revisar` en cada cambio, y no deje aceptarlo si algo falla.
 - **Sincronizar entre equipos:** un servidor con WebSocket (como el del proyecto 26) que reciba los cambios y los reparta. Lo difícil es qué hacer cuando dos personas cambian lo mismo sin conexión.
