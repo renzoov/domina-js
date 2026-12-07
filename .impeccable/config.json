@@ -668,6 +668,24 @@
         ],
         "createdAt": "2026-12-07T15:02:55.261Z",
         "reason": "falso positivo: los estilos están en src/estilos.css (importado desde main.ts) y el detector no los ve; h1 30px, hora 76px sobre 15px de texto"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "proyectos/librerias/04-explorador-de-ciudades/final/index.html"
+        ],
+        "createdAt": "2026-12-07T16:37:15.536Z",
+        "reason": "falso positivo: los tamaños están en src/estilos.css, que carga main.ts, y el detector no lo lee (buscador 28px, ficha 24px, texto 15px)"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "proyectos/librerias/04-explorador-de-ciudades/inicial/index.html"
+        ],
+        "createdAt": "2026-12-07T16:37:15.717Z",
+        "reason": "falso positivo: los tamaños están en src/estilos.css, que carga main.ts, y el detector no lo lee (buscador 28px, ficha 24px, texto 15px)"
       }
     ]
   }
