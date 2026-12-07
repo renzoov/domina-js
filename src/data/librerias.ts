@@ -45,7 +45,7 @@ export const proyectosLib: ProyectoLib[] = [
       'Corriges ahí mismo, y exportas el CSV limpio',
       'Ids con crypto.randomUUID() y con uuid v7, ordenables por fecha',
     ],
-    librerias: ['Papa Parse', 'Zod', 'uuid'] },
+    librerias: ['Papa Parse', 'Zod', 'uuid'], publicado: true },
   { numero: 2, slug: 'notas-markdown', titulo: 'Notas en Markdown seguras', nivel: 'facil', tamano: 'ancho',
     resumen: 'Una libreta en Markdown con vista previa. Una nota trampa trae un ataque XSS, y DOMPurify lo desarma.',
     librerias: ['marked', 'DOMPurify'] },

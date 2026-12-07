@@ -63,4 +63,24 @@ const proyectos = defineCollection({
   }),
 });
 
-export const collections = { lecciones, retos, proyectos };
+// Librerías: la guía paso a paso de cada proyecto. Es como la de Proyectos: el código vive en
+// proyectos/librerias/<carpeta>/ (en el submódulo), y la carpeta se escribe «librerias/01-…»
+const librerias = defineCollection({
+  loader: glob({ pattern: '**/*.mdx', base: './src/content/librerias' }),
+  schema: z.object({
+    /** slug de src/data/librerias.ts */
+    slug: z.string(),
+    /** carpeta dentro de proyectos/, con «librerias/» adelante */
+    carpeta: z.string(),
+    /** horas aproximadas */
+    horas: z.number(),
+    /** Párrafo de apertura (HTML simple) */
+    intro: z.string(),
+    /** Lecciones que conviene tener frescas, como sección/tema */
+    lecciones: z.array(z.string()),
+    /** Sin demo en línea: el proyecto es un servidor de Node (corre en tu computadora) */
+    sinDemo: z.boolean().optional(),
+  }),
+});
+
+export const collections = { lecciones, retos, proyectos, librerias };

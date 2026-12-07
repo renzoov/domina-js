@@ -91,9 +91,15 @@ function desangrar(textos) {
   return textos.map((t) => t.slice(comun));
 }
 
+/** Las líneas del arranque que ya están después del paso k. Las vacías que separaban lo de pasos
+ *  que todavía no llegan quedan juntas: de varias seguidas, queda una */
+function arranqueEnPaso(an, k) {
+  return an.arranque.lineas.filter((l) => l.paso <= k).filter((l, i, todas) => l.texto.trim() || (i > 0 && todas[i - 1].texto.trim()));
+}
+
 function lineasArranque(an, k) {
   if (!an.arranque || k < an.arranque.desde) return [];
-  return desangrar(an.arranque.lineas.filter((l) => l.paso <= k).map((l) => l.texto));
+  return desangrar(arranqueEnPaso(an, k).map((l) => l.texto));
 }
 
 /**
@@ -242,7 +248,7 @@ export function cambiosEn(an, n) {
   }
 
   if (an.arranque && n >= an.arranque.desde) {
-    const ahora = an.arranque.lineas.filter((l) => l.paso <= n);
+    const ahora = arranqueEnPaso(an, n);
     if (ahora.some((l) => l.paso === n)) {
       const textos = desangrar(ahora.map((l) => l.texto));
       const lineas = ahora.map((l, i) => ({ texto: textos[i], nueva: l.paso === n }));

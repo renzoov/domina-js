@@ -8,6 +8,7 @@ export const GET: APIRoute = async ({ site }) => {
   const lecciones = await getCollection('lecciones');
   const retos = await getCollection('retos');
   const proyectos = await getCollection('proyectos');
+  const librerias = await getCollection('librerias');
   const rutas = [
     '/',
     '/temario',
@@ -16,6 +17,7 @@ export const GET: APIRoute = async ({ site }) => {
     '/proyectos',
     '/librerias',
     ...proyectos.map((p) => `/proyectos/${p.data.slug}`),
+    ...librerias.map((p) => `/librerias/${p.data.slug}`),
     ...lecciones.map((l) => `/${l.data.seccion}/${l.data.tema}`),
     ...retos.map((r) => `/${claveReto(r.data.seccion)}`),
   ];

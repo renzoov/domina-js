@@ -3,6 +3,7 @@
 //   node herramientas/proyectos.mjs inicial [carpeta]    arma inicial/ a partir de final/
 //   node herramientas/proyectos.mjs verificar [carpeta]  prueba el archivo de pasos (app.js o el de la librería) en cada paso
 //   node herramientas/proyectos.mjs zips                 deja los zips de cada proyecto en dist/proyectos/<slug>/
+//                                                        (los de Librerías, en dist/librerias/<slug>/)
 //
 // Sin carpeta, trabaja con todos los proyectos que tengan final/index.html y pruebas.mjs.
 // «verificar» necesita Playwright: npm i -D playwright (o PLAYWRIGHT=<ruta al paquete>).
@@ -19,11 +20,15 @@ import { analizar, archivoEnPaso, pasosDelProyecto } from '../src/lib/pasos-proy
 const RAIZ = join(import.meta.dirname, '..');
 const PROYECTOS = join(RAIZ, 'proyectos');
 
-const slugDe = (carpeta) => carpeta.replace(/^\d+-/, '');
+// Los proyectos de Librerías van en proyectos/librerias/<NN-slug>: su carpeta es «librerias/01-…»
+const slugDe = (carpeta) => carpeta.split('/').pop().replace(/^\d+-/, '');
+/** La sección del sitio donde está su guía: /proyectos/<slug> o /librerias/<slug> */
+const seccionDe = (carpeta) => (carpeta.startsWith('librerias/') ? 'librerias' : 'proyectos');
 
 // Lo que deja un proyecto al correrlo: la base de datos (26, 28), el sitio armado y su caché (29),
-// y lo que arma Vite (30: dist/ se sube al repo para la demo, pero no va en los zips ni en inicial/)
-const SOBRA = /\.db(-wal|-shm)?$|(^|[\\/])(sitio|node_modules|dist)([\\/]|$)|\.tinta\.json$/;
+// lo que arma Vite (30: dist/ se sube al repo para la demo, pero no va en los zips ni en inicial/)
+// y la caché del revisor de diseño (.impeccable/), que aparece al editar el CSS
+const SOBRA = /\.db(-wal|-shm)?$|(^|[\\/])(sitio|node_modules|dist|\.impeccable)([\\/]|$)|\.tinta\.json$/;
 
 /** ¿Se arma con Vite? Entonces cada paso se arma (vite build) antes de probarlo, y la página es la de dist/ */
 const esVite = (dirFinal) => existsSync(join(dirFinal, 'vite.config.ts'));
@@ -33,9 +38,9 @@ const esComando = (dirFinal) => existsSync(join(dirFinal, 'package.json')) && Bo
 
 function carpetas(pedida) {
   if (pedida) return [pedida];
-  return readdirSync(PROYECTOS)
-    .filter((c) => (existsSync(join(PROYECTOS, c, 'final', 'index.html')) || existsSync(join(PROYECTOS, c, 'final', 'publico', 'index.html')) || esComando(join(PROYECTOS, c, 'final'))) && existsSync(join(PROYECTOS, c, 'pruebas.mjs')))
-    .sort();
+  const esProyecto = (c) => (existsSync(join(PROYECTOS, c, 'final', 'index.html')) || existsSync(join(PROYECTOS, c, 'final', 'publico', 'index.html')) || esComando(join(PROYECTOS, c, 'final'))) && existsSync(join(PROYECTOS, c, 'pruebas.mjs'));
+  const librerias = existsSync(join(PROYECTOS, 'librerias')) ? readdirSync(join(PROYECTOS, 'librerias')).map((c) => `librerias/${c}`) : [];
+  return [...readdirSync(PROYECTOS), ...librerias].filter(esProyecto).sort();
 }
 
 /** Todos los archivos de una carpeta, con su ruta relativa (con /) */
@@ -77,14 +82,15 @@ const ABRIR_CLI = `Este proyecto es un comando para la terminal, hecho con Node 
 más nuevo. Desde esta carpeta, en una terminal, corre \`node tinta.js --ayuda\`. Cuando el paso 6 esté hecho,
 \`npm run build\` arma el sitio en sitio/, y desde el paso 11, \`npm run servir\` lo muestra en http://localhost:4000.`;
 
-const ABRIR_VITE = `Este proyecto se arma con Vite y está escrito en TypeScript: necesitas Node 20.19 o más nuevo.
+// Con un Service Worker (public/sw.js, en el 30), la versión armada es la que funciona sin conexión
+const ABRIR_VITE = (conSw) => `Este proyecto se arma con Vite y está escrito en TypeScript: necesitas Node 20.19 o más nuevo.
 Desde esta carpeta, en una terminal, corre \`npm install\` (una sola vez) y después:
 
 - \`npm run dev\`: abre la app en http://localhost:5173 y la recarga cada vez que guardas.
 - \`npm test\`: corre las pruebas de Vitest (los archivos \`.test.ts\`, que ya están hechos).
 - \`npm run revisar\`: revisa los tipos (tsc) y el estilo (ESLint), y corre las pruebas.
-- \`npm run build\` y \`npm run preview\`: arman la versión final en \`dist/\` y la muestran. Ahí funciona
-  el Service Worker: puedes probar la app sin conexión e instalarla.`;
+- \`npm run build\` y \`npm run preview\`: arman la versión final en \`dist/\` y la muestran.${conSw ? ` Ahí funciona
+  el Service Worker: puedes probar la app sin conexión e instalarla.` : ''}`;
 
 const ABRIR_SERVIDOR =`Este proyecto es un servidor hecho con Node, sin librerías: necesitas Node 22.13 o más nuevo. Desde
 esta carpeta, en una terminal, corre \`npm run dev\` (es \`node --watch --env-file=.env servidor.js\`) y abre
@@ -96,19 +102,19 @@ Con doble clic anda en Chrome y Firefox, pero no en Safari, que no deja que dos 
 de tu computadora se hablen. La segunda parte agrega un servidor hecho con Node: desde esta carpeta,
 en la terminal, \`node servidor.js\`, y abre la dirección que te muestra. Necesitas Node 22.13 o más nuevo.`;
 
-const LEEME_INICIAL = (titulo, slug, carpeta, lista, modulos) => {
+const LEEME_INICIAL = (titulo, slug, carpeta, lista, modulos, desdeMain = 4, conSw = false) => {
   const nombres = new Intl.ListFormat('es').format(lista.map((a) => `\`${a}\``));
   return `# ${titulo}: el punto de partida
 
 ${modulos === 'cli' ? 'Las plantillas, los estilos y los posts ya están hechos' : modulos === 'vite' ? 'El HTML, el CSS, los datos de ejemplo y las pruebas ya están hechos' : 'El HTML y el CSS ya están hechos'}. Tú escribes el ${modulos === 'vite' ? 'código' : 'JavaScript'} en ${nombres}, paso a paso,
-siguiendo la guía: https://domina-js.pages.dev/proyectos/${slug}
+siguiendo la guía: https://domina-js.pages.dev/${slug}
 
 ${modulos === 'servidor' || modulos === 'cli' ? `Así queda cuando lo terminas: la carpeta \`final/\` del proyecto terminado. No tiene demo en línea, porque\nes ${modulos === 'cli' ? 'un comando' : 'un servidor'}: corre en tu computadora.` : `Así queda cuando lo terminas: https://domina-js-proyectos.pages.dev/${carpeta}/final/`}
 
 Cada paso tiene su lugar en ${lista.length > 1 ? 'su archivo' : nombres}, entre \`// PASO n\` y \`// FIN PASO n\`.${modulos === 'vite' ? `
-Además, desde el paso 4, cada paso agrega unas líneas en \`src/main.ts\`, que junta todo: la guía te dice cuáles.` : ''}
+Además, desde el paso ${desdeMain}, cada paso agrega unas líneas en \`src/main.ts\`, que junta todo: la guía te dice cuáles.` : ''}
 
-${modulos === 'vite' ? ABRIR_VITE : modulos === 'cli' ? ABRIR_CLI : modulos === 'servidor' ? ABRIR_SERVIDOR : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
+${modulos === 'vite' ? ABRIR_VITE(conSw) : modulos === 'cli' ? ABRIR_CLI : modulos === 'servidor' ? ABRIR_SERVIDOR : modulos === 'node' ? ABRIR_NODE : modulos === 'modulos' ? ABRIR_MODULOS : modulos === 'sw' ? ABRIR_SW : modulos === 'worker' ? ABRIR_WORKER : modulos === 'opfs' ? ABRIR_OPFS : modulos === 'webrtc' ? ABRIR_WEBRTC : 'Para verlo, abre `index.html` con doble clic en tu navegador.'}
 `;
 };
 
@@ -117,7 +123,7 @@ const LEEME_ARREGLAR = (titulo, slug, carpeta, archivo) => `# ${titulo}: el punt
 
 La app ya está escrita, pero funciona mal a propósito: tiene fallas escondidas en \`${archivo}\`.
 Tú las encuentras con las DevTools (F12) y las arreglas, una por una, siguiendo la guía:
-https://domina-js.pages.dev/proyectos/${slug}
+https://domina-js.pages.dev/${slug}
 
 Así queda cuando la arreglas: https://domina-js-proyectos.pages.dev/${carpeta}/final/
 
@@ -152,7 +158,9 @@ async function inicial(carpeta) {
   for (const { archivo, an } of dePasos) writeFileSync(join(destino, archivo), archivoEnPaso(an, 0));
   const an = dePasos[0].an;
   const titulo = readFileSync(join(base, 'README.md'), 'utf8').match(/^# \d+\. (.+)$/m)?.[1] ?? carpeta;
-  writeFileSync(join(destino, 'LEEME.md'), an.arreglar ? LEEME_ARREGLAR(titulo, slugDe(carpeta), carpeta, nombres[0]) : LEEME_INICIAL(titulo, slugDe(carpeta), carpeta, nombres, necesitaServidor(final)));
+  // La dirección de la guía: proyectos/<slug> o librerias/<slug>
+  const ruta = `${seccionDe(carpeta)}/${slugDe(carpeta)}`;
+  writeFileSync(join(destino, 'LEEME.md'), an.arreglar ? LEEME_ARREGLAR(titulo, ruta, carpeta, nombres[0]) : LEEME_INICIAL(titulo, ruta, carpeta, nombres, necesitaServidor(final), dePasos.find((x) => x.an.arranque)?.an.arranque.desde, existsSync(join(final, 'public', 'sw.js'))));
   console.log(`${carpeta}: inicial/ armado (${bloques.length} pasos)`);
 }
 
@@ -355,7 +363,7 @@ function zip(entradas) {
 function zips() {
   for (const carpeta of carpetas()) {
     const slug = slugDe(carpeta);
-    const destino = join(RAIZ, 'dist', 'proyectos', slug);
+    const destino = join(RAIZ, 'dist', seccionDe(carpeta), slug);
     mkdirSync(destino, { recursive: true });
     for (const tipo of ['inicial', 'final']) {
       const dir = join(PROYECTOS, carpeta, tipo);
@@ -364,7 +372,7 @@ function zips() {
       const entradas = archivos(dir).filter((r) => !SOBRA.test(r)).map((r) => ({ nombre: `${slug}/${r}`, datos: readFileSync(join(dir, r)) }));
       writeFileSync(join(destino, `proyecto-${tipo}.zip`), zip(entradas));
     }
-    console.log(`${carpeta}: zips en dist/proyectos/${slug}/`);
+    console.log(`${carpeta}: zips en dist/${seccionDe(carpeta)}/${slug}/`);
   }
 }
 

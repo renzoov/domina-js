@@ -1,0 +1,353 @@
+---
+slug: importador-de-contactos
+carpeta: librerias/01-importador-de-contactos
+horas: 6
+intro: 'Socios importa la lista del <b>Club Ciclista Rímac</b>: un CSV de 2.384 filas, 43 con algún error. Lo lee de a partes con <b>Papa Parse</b>, sin trabar la página, revisa cada fila con <b>Zod</b> y marca el error en la celda exacta, para corregirlo ahí mismo. Cada socio recibe un id de la librería <b>uuid</b>, comparado con el <code>crypto.randomUUID()</code> que ya trae el navegador. Al final baja un CSV limpio. <b>El HTML, el CSS, el CSV de ejemplo y las pruebas ya están hechos</b>: tú escribes el código en 11 pasos.'
+lecciones: [herramientas/npm, herramientas/vite, herramientas/typescript, herramientas/testing, navegador/archivos, navegador/arrastrar-y-soltar, navegador/formularios, biblioteca-estandar/expresiones-regulares, biblioteca-estandar/fechas]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+import Oficial from '../../components/Oficial.astro';
+
+## Lo nuevo de este proyecto
+
+### Tres librerías, y lo que ya trae el lenguaje
+
+En los 30 proyectos escribiste todo con JavaScript solo. En el trabajo casi nadie lee un CSV o valida un formulario desde cero: usa una librería probada por miles de personas. Este proyecto usa tres, y en cada una vas a ver **qué resuelve que antes había que programar a mano**, y cuándo no hace falta.
+
+| Librería | Para qué | Sin ella |
+| --- | --- | --- |
+| **Papa Parse** | Leer un CSV (y escribirlo): comillas, comas dentro de un campo, saltos de línea de Windows, archivos grandes de a partes | `texto.split('\n')` y `linea.split(',')`, que se rompen con el primer `"Quispe Mamani, Juan Carlos"` |
+| **Zod** | Describir la forma de un dato, revisarlo y limpiarlo, con un mensaje por cada problema | Un `if` por regla, y los tipos de TypeScript escritos aparte, que nadie revisa cuando el dato llega de afuera |
+| **uuid** | Ids únicos, también los de la **versión 7**, que empiezan con la hora | **`crypto.randomUUID()`**, que viene con el navegador y con Node y alcanza casi siempre: solo da la versión 4 |
+
+<Oficial enlaces={[{ nombre: 'Papa Parse', url: 'https://www.papaparse.com/docs' }, { nombre: 'Zod', url: 'https://zod.dev' }, { nombre: 'uuid', url: 'https://github.com/uuidjs/uuid#readme' }]} />
+
+### Cómo se instala una librería
+
+Las tres están en `package.json`, en `dependencies`, con la versión **fija**: `"zod": "4.6.7"`, sin `^`. Así, lo que instalas es exactamente lo que usa esta guía ([npm y dependencias](/herramientas/npm)). En un proyecto tuyo, las agregarías con:
+
+```sh
+npm install papaparse zod uuid
+npm install -D @types/papaparse
+```
+
+Papa Parse está escrito en JavaScript sin tipos: **`@types/papaparse`** le agrega los tipos de TypeScript, y va en `devDependencies` porque solo sirve mientras escribes. Zod y uuid ya traen los suyos.
+
+Después se importan como cualquier módulo, por su nombre: `import Papa from 'papaparse'`. **Vite** las busca en `node_modules/` y, al armar, mete en `dist/` solo lo que usas ([Vite](/herramientas/vite)).
+
+### Los archivos del proyecto
+
+```
+src/
+  esquema.ts    cómo es un socio (Zod) y revisar una fila           ← todos lo usan
+  ids.ts        un id v4 con el navegador y uno v7 con uuid
+  lector.ts     leer el CSV por partes (Papa Parse) y soltar un archivo
+  socios.ts     las filas: crearlas, contarlas, corregirlas        ← esquema, ids
+  vista.ts      la lista, los filtros y la ficha                     ← esquema, ids
+  exportar.ts   el CSV limpio (Papa Parse otra vez)
+  main.ts       junta todo: lee, dibuja y escucha a la persona       ← todos
+public/
+  socios.csv    el archivo de ejemplo: 2.384 socios, 43 con errores
+  fotos/        las fotos de los primeros 16
+```
+
+Como en el proyecto 30, **las funciones que deciden no tocan la pantalla**: `revisar()`, `contar()` o `corregir()` reciben datos y devuelven datos, y Vitest las prueba en Node. Los cinco primeros pasos son solo eso, sin nada en pantalla: los compruebas con las pruebas. Desde el paso 6, cada paso tiene su bloque y **unas líneas en `main.ts`** que lo conectan.
+
+## Antes de empezar
+
+1. **Necesitas Node 20.19 o más nuevo** (`node --version`).
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **En una terminal, en esa carpeta, corre `npm install`.** Baja las tres librerías, y Vite, TypeScript, Vitest y ESLint, a `node_modules/`.
+4. **Corre `npm run dev`** y abre http://localhost:5173. Está la bandeja vacía: los filtros en cero y la lista sin nadie. Déjalo corriendo.
+
+Ya están hechos **`index.html`** y **`estilos.css`**, el CSV de ejemplo y las fotos, y **las pruebas** (`esquema.test.ts`, `ids.test.ts`, `lector.test.ts` y `socios.test.ts`). Al principio fallan; cada una pasa cuando terminas su paso. Para correr solo las de un paso, `npx vitest run src/esquema.test.ts -t "paso 1"`.
+
+<Nota tipo="consejo">
+**En `inicial/`, `npm run tipos` da errores**: hay archivos que importan cosas que todavía no escribiste. Es normal, y se van yendo paso a paso. `npm run dev` funciona igual, porque Vite no revisa los tipos.
+</Nota>
+
+## El paso a paso
+
+### Parte A: revisar un socio
+
+<Paso n={1} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En **`src/esquema.ts`**, el esquema de Zod que dice cómo es un socio. Es un `z.object` con cuatro campos de texto, cada uno con sus reglas en cadena:
+
+- **`nombre`**: `trim()` (le quita los espacios de los costados) y al menos 3 letras.
+- **`correo`**: sin espacios, con una sola `@`, y al final `.pipe(z.email())`, que revisa el resto del formato. Primero las reglas propias: así el mensaje dice qué está mal («El correo tiene más de una @»), y no solo «no es válido».
+- **`telefono`**: primero **`transform`** le saca los espacios y los guiones, y después, con **`pipe`**, se revisa lo que quedó: solo números, 9 dígitos, y que empiece con 9. El mensaje de `length` es una función, para decir cuántos dígitos escribió.
+- **`fecha`**: el formato con `regex` (`12/03/1994`), y un `transform` que la convierte a `1994-03-12`. Si la fecha no existe, el `transform` agrega un problema a `ctx.issues` y devuelve `z.NEVER`.
+
+Al final, **`z.infer<typeof esquemaSocio>`** saca el tipo `Socio` del esquema. Lo escribes una sola vez, y el tipo y la revisión no se pueden separar.
+
+<Comprueba>
+
+`npx vitest run src/esquema.test.ts -t "paso 1"` pasa: `parse` devuelve el socio limpio, con el teléfono junto y la fecha como `1994-03-12`, y no deja pasar un 31 de febrero.
+
+</Comprueba>
+
+<Pistas>
+
+- `new Date(Date.UTC(1998, 1, 31))` no falla: se corre al 3 de marzo. Por eso `fechaIso` arma la fecha y **compara** el día, el mes y el año con los que pidió ([Fechas](/biblioteca-estandar/fechas)).
+- El orden importa: una regla que está **después** de un `pipe` o de un `transform` revisa el valor ya convertido.
+- La forma de escribir el mensaje es la de Zod 4: `.min(1, 'Falta el nombre')`, o `{ error: … }` cuando el mensaje depende del valor.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En el mismo archivo, **`revisar(crudo)`**. Usa **`safeParse`**, que no lanza un error: devuelve `{ success: true, data }` o `{ success: false, error }`.
+
+Si falla, recorre `error.issues`: cada problema trae su campo en **`path[0]`** y su `message`. `revisar` se queda con el **primero de cada campo** (`??=` solo asigna si todavía no hay nada), para mostrarlo junto a esa celda.
+
+Lo que devuelve es una **unión**: `{ ok: true, socio }` o `{ ok: false, errores }`. TypeScript no te deja leer `socio` sin mirar `ok` antes ([TypeScript](/herramientas/typescript)).
+
+<Comprueba>
+
+`npx vitest run src/esquema.test.ts` pasa entero: cada correo, teléfono y fecha mala da su mensaje («Tiene 5 dígitos: un celular tiene 9», «Esa fecha no existe»…), y una fila con tres errores trae uno por campo.
+
+</Comprueba>
+
+<Pistas>
+
+- `parse` hace lo mismo, pero **lanza** un error si algo falla. Con datos que vienen de afuera, donde fallar es normal, `safeParse` es más cómodo que un `try`.
+- Zod sigue revisando después del primer problema: una fila puede traer varios del mismo campo (un teléfono vacío no tiene 9 dígitos ni empieza con 9). Por eso el `??=`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En **`src/ids.ts`**, dos formas de dar un id. **`crypto.randomUUID()`** viene con el navegador y con Node: un UUID **versión 4**, 122 bits al azar. Para la mayoría de los casos alcanza, y no hay que instalar nada.
+
+La librería **uuid** suma la **versión 7**: sus primeros 48 bits son los milisegundos desde 1970, y el resto, al azar. Por eso los ids v7 **se ordenan solos por fecha**, y una base de datos los guarda en orden, más rápido. `v7({ msecs })` lo crea con otra hora, para las pruebas.
+
+**`versionDe`** lee el dígito de la versión (el primero del tercer grupo), y **`fechaDeId`** saca la hora de un v7: junta sus primeros 12 dígitos hexadecimales y los lee con `parseInt(…, 16)`.
+
+<Comprueba>
+
+`npx vitest run src/ids.test.ts` pasa: el v4 tiene un 4 en su lugar, de un v7 sale la hora con que se creó, y 50 ids v7 creados seguidos ya están ordenados.
+
+</Comprueba>
+
+<Pistas>
+
+- ¿Cuándo instalar uuid? Si los ids van a una base de datos, o si necesitas ordenarlos por fecha. Si solo identifican algo en memoria, `crypto.randomUUID()`.
+- Un v7 deja ver cuándo se creó el registro. Si eso es un secreto, usa v4.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: leer el archivo
+
+<Paso n={4} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En **`src/lector.ts`**, **`leerCsv(archivo, alLeer)`**. Llama a **`Papa.parse`** con estas opciones:
+
+- **`header: true`**: cada fila llega como objeto, con los nombres de la primera línea.
+- **`transformHeader: columnaDe`**: lleva cada título a los nuestros. Así sirve también un CSV que dice `Email` o `Celular`.
+- **`chunkSize`** y **`chunk`**: lee el archivo **de a pedazos de 4 KB**. Entre pedazo y pedazo, el navegador puede dibujar y responder: la página no se traba aunque el archivo sea enorme.
+- **`skipEmptyLines: 'greedy'`**: salta las líneas vacías, también las que solo tienen espacios.
+
+Por cada pedazo, convierte las filas en `FilaCsv` (su número de línea, los cuatro campos, la foto y las celdas tal como vinieron) y llama a `alLeer` con el avance. Todo va en una **promesa** que se resuelve en `complete` ([Archivos](/navegador/archivos)).
+
+<Comprueba>
+
+`npx vitest run src/lector.test.ts` pasa: entiende `"Ríos, Ana"` entre comillas y los `\r\n` de Windows, una columna que falta llega vacía, y un archivo de 1.000 filas llega en varias partes.
+
+</Comprueba>
+
+<Pistas>
+
+- `leerCsv` acepta también un texto: en Node no hay `FileReader`, y las pruebas le pasan el CSV como string.
+- `fila[c] ?? ''`: si el CSV no trae esa columna, el campo llega como `undefined`. Mejor un texto vacío, que Zod marca como «Falta…».
+
+</Pistas>
+
+</Paso>
+
+<Paso n={5} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En **`src/socios.ts`**, la fila completa: **`crearFila`** junta lo que leyó Papa Parse, lo que dice `revisar()` y un **id v7**. Como el id empieza con la hora, las filas de una importación quedan ordenadas como se leyeron.
+
+**`contar(filas)`** recorre las filas (sin las descartadas) y devuelve cuántas hay, cuántas están listas, cuántas tienen errores y cuántos errores tiene cada campo. Son los números de los filtros de la izquierda.
+
+<Comprueba>
+
+`npx vitest run src/socios.test.ts -t "paso 5"` pasa. Con eso terminan las funciones sin pantalla: `npm test` ya muestra en verde todo lo de los pasos 1 a 5.
+
+</Comprueba>
+
+<Pistas>
+
+- `Object.fromEntries(CAMPOS.map((c) => [c, 0]))` arma `{ nombre: 0, correo: 0, … }` a partir de la lista de campos: si agregas un campo al esquema, la cuenta lo sigue sola.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: la bandeja
+
+<Paso n={6} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En **`src/vista.ts`**, **`pintarLista`**: un botón por socio, con su foto (o un círculo con sus iniciales) y su nombre; debajo, el correo o, si tiene errores, el primero, en rosado, con un «!». El elegido lleva `aria-current`.
+
+**Todo el texto entra con `textContent`**: viene de un archivo, y un nombre podría traer HTML. Son 2.384 botones: el CSS les pone `content-visibility: auto`, y el navegador no dibuja los que no se ven.
+
+En **`main.ts`** empieza el arranque: el estado (`filas`, `archivo`, `elegida`), **`pintar()`**, el anillo del avance, **`importar(archivo)`** (que lee con `leerCsv`, crea las filas y dibuja después de **cada parte**) y el clic en un socio. Al final, `fetch('socios.csv')` baja el ejemplo, lo envuelve en un `File` y lo importa.
+
+<Comprueba>
+
+Al abrir, la lista se llena mientras el anillo de la izquierda cuenta las partes («39 / 39»). Abajo de la búsqueda dice «2.384 de 2.384 socios». Valeria Rojas dice, en rosado, «El correo tiene más de una @». Toca a alguien: queda marcado.
+
+</Comprueba>
+
+<Pistas>
+
+- Para ver que la página no se traba, cambia `TAMANO_PARTE` a `400 * 1024` (una sola parte): la lista aparece de golpe, después de un rato quieta.
+- `new File([blob], 'socios.csv')` convierte lo que bajó `fetch` en un archivo, igual al que elegiría una persona: `importar` no ve la diferencia.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En **`vista.ts`**, **`filtrar(filas, filtro, busqueda)`**: deja las filas del filtro elegido (todas, las listas, las que tienen errores, o las que tienen un error en un campo) y, entre esas, las que coinciden con la búsqueda **sin importar tildes ni mayúsculas**: `normalize('NFD')` separa la letra de su tilde, y una expresión regular con `\p{Diacritic}` borra las tildes ([Expresiones regulares](/biblioteca-estandar/expresiones-regulares)). **`pintarFiltros`** marca el botón activo con `aria-pressed`.
+
+En **`main.ts`**: el estado `filtro` y `busqueda`, `pintarCuentas` (los números de cada filtro), y los eventos de los filtros y de la búsqueda.
+
+<Comprueba>
+
+Los filtros dicen Listos 2.341, Con errores 43, Correo 21, Teléfono 14, Nacimiento 8. Toca «Con errores»: quedan 43. Escribe «nunez»: aparece Gabriel Núñez.
+
+</Comprueba>
+
+<Pistas>
+
+- Los botones de los filtros están en `index.html`, y `pintar` solo les cambia el número: no se crean de nuevo, así que no pierden el foco al tocarlos.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={8} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En **`vista.ts`**, **`pintarFicha`**, el socio elegido, a la derecha:
+
+- su foto, su nombre y su línea en el archivo, y un aviso con cuántos datos hay que corregir;
+- un formulario con un campo por dato; el que tiene error lleva **`aria-invalid="true"`** y su mensaje debajo, unido con **`aria-describedby`**, para que un lector de pantalla lo lea al entrar al campo ([Formularios](/navegador/formularios));
+- la fila **tal como vino** en el CSV, con la celda mala dentro de un `<mark>`;
+- sus dos ids: el v7 de la fila, con la hora que trae adentro, y uno de `crypto.randomUUID()`, que no dice nada.
+
+Sin socio elegido, un resumen con un botón «Ir al primer error».
+
+En **`main.ts`**: `pintar` dibuja la ficha, `elegir` lleva el foco **al campo con el error**, y la ficha escucha «Volver a la lista» (en el teléfono) y Escape.
+
+<Comprueba>
+
+Toca a Joaquín Mendoza: el teléfono «98765» tiembla en rosado, con «Tiene 5 dígitos: un celular tiene 9», y el cursor ya está ahí. Abajo, en la fila original, `98765` está resaltado. Su id v7 dice la hora de hoy.
+
+</Comprueba>
+
+<Pistas>
+
+- El foco se mueve a propósito: quien elige una fila con errores va a corregirla. Por eso busca primero `[aria-invalid="true"]`, y si no hay, el primer campo.
+- La fila original se arma celda por celda, y una celda con coma o comillas se vuelve a escribir entre comillas, como estaba en el archivo.
+
+</Pistas>
+
+</Paso>
+
+### Parte D: corregir y llevárselo
+
+<Paso n={9} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En **`socios.ts`**, **`corregir(fila, crudo)`**: no cambia la fila, devuelve una nueva con lo que escribió la persona, **revisada otra vez por Zod**. **`descartar`** la marca para dejarla afuera de las cuentas y del CSV limpio, y **`siguienteError`** busca la próxima fila con errores, dando la vuelta al llegar al final.
+
+En **`main.ts`**: al enviar el formulario, `FormData` lee los cuatro campos y `corregir` los revisa. Si ahora pasa, avisa y salta al siguiente error; si no, deja el foco en el campo que sigue mal. «Descartar fila» la saca, y el aviso de abajo trae un botón **Deshacer** que la devuelve.
+
+<Comprueba>
+
+En Joaquín, escribe `987 650 001` y toca «Guardar y siguiente error»: Con errores baja a 42, Listos sube a 2.342 y pasa a Daniela Flores. Descártala: Todos baja a 2.383. Toca «Deshacer» en el aviso: vuelve.
+
+</Comprueba>
+
+<Pistas>
+
+- Como `corregir` devuelve una fila nueva, deshacer el descarte es fácil: `alDeshacer` guarda la fila de antes y la vuelve a poner.
+- El formulario tiene `noValidate`: la revisión es la de Zod, no la del navegador.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={10} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En **`lector.ts`**, **`activarSoltar(zona, …)`**: arrastrar un archivo desde el escritorio dispara **`dragover`** mientras pasa por encima (hay que cancelarlo con `preventDefault`, o el navegador abre el archivo él mismo) y **`drop`** al soltarlo, con el archivo en `dataTransfer.files`. La zona se marca mientras tanto ([Arrastrar y soltar](/navegador/arrastrar-y-soltar)). **`esCsv`** acepta un `.csv` o un archivo de tipo `text/csv`.
+
+En **`main.ts`**: el `<input type="file">` de «Importar CSV» y la zona para soltar llaman a `importar`. Si no es un CSV, lo avisa.
+
+<Comprueba>
+
+Arrastra un CSV tuyo encima de la página (aparece «Suelta el CSV para importarlo»): se lee igual que el ejemplo. Prueba con títulos como `email` o `celular`. Suelta una imagen: «no es un CSV».
+
+</Comprueba>
+
+<Pistas>
+
+- `dragleave` también salta al pasar de la página a un hijo suyo. Por eso solo quita la marca si `relatedTarget` (adonde fue el mouse) está afuera de la zona.
+- `input.value = ''` después de elegir: así, elegir el mismo archivo otra vez vuelve a disparar `change`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={11} proyecto="librerias/01-importador-de-contactos" slug="importador-de-contactos" prefijo="libreria">
+
+En **`src/exportar.ts`**, **`csvLimpio(filas)`**: **`Papa.unparse`** hace el camino de vuelta, de objetos a texto CSV, con las comillas donde hacen falta. Salen solo las filas listas y no descartadas, con su id y los datos **ya limpios** de Zod: el teléfono junto y la fecha como `1994-03-12`, que cualquier programa entiende.
+
+**`descargar(texto, nombre)`** lo baja como archivo: un **`Blob`**, una dirección con `URL.createObjectURL` y un enlace con `download` al que se le hace clic. El `\uFEFF` del principio (el BOM) le avisa a Excel que el archivo es UTF-8: sin él, «Núñez» se ve como «NÃºÃ±ez».
+
+En **`main.ts`**: el botón «Bajar el CSV limpio» (que está apagado mientras se lee, o si no hay filas listas).
+
+<Comprueba>
+
+Toca «Bajar el CSV limpio»: baja `socios-limpio.csv`, con una columna `id` adelante y solo las filas listas. Ábrelo en una planilla: las tildes se ven bien. `npm run revisar` pasa entero.
+
+</Comprueba>
+
+<Pistas>
+
+- `columns` le dice a `unparse` qué columnas escribir y en qué orden, aunque los objetos traigan otras.
+- `URL.revokeObjectURL` libera el `Blob` de la memoria. Se llama un poco después del clic, para no cortar la descarga.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A **elegir una librería**: qué resuelve, cómo se instala con la versión fija, dónde está su documentación, y cuándo alcanza con lo que trae el lenguaje.
+- A leer un CSV con **Papa Parse**, de a partes y sin trabar la página, y a escribirlo de vuelta.
+- A describir un dato con **Zod**: reglas, mensajes, `transform` para limpiar, `safeParse` para revisar sin lanzar errores, y `z.infer` para no escribir el tipo dos veces.
+- La diferencia entre un **UUID v4** (`crypto.randomUUID()`) y un **v7** (uuid), que se ordena por fecha.
+- A mostrar un error **en el campo exacto**, con `aria-invalid` y `aria-describedby`, y a llevar el foco a donde hay que corregir.
+- A recibir un archivo con un `input` o **soltándolo** encima, y a **descargar** uno hecho en el navegador.
+
+## Llévalo más lejos
+
+Ideas para seguir sin guía:
+
+- **Socios repetidos:** marca como error un correo que ya apareció en otra fila. Con un `Map` del correo a la primera fila que lo tuvo, alcanza.
+- **Un Web Worker:** con `worker: true`, Papa Parse lee en otro hilo. Compara: ¿cuánto tarda cada forma con un CSV de 100.000 filas?
+- **Guardar el trabajo:** guarda las filas en IndexedDB, como el proyecto 30, para no perder las correcciones al recargar.
+- **Otro esquema:** cambia `esquemaSocio` para los alumnos de una academia (con DNI y apoderado). Todo lo demás sigue funcionando, porque sale del esquema.

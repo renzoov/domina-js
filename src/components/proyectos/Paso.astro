@@ -11,8 +11,10 @@ interface Props {
   proyecto: string;
   /** slug del proyecto, para guardar el progreso */
   slug: string;
+  /** Con qué empieza el id del progreso: «proyecto» (Proyectos) o «libreria» (Librerías) */
+  prefijo?: string;
 }
-const { n, proyecto, slug } = Astro.props;
+const { n, proyecto, slug, prefijo = 'proyecto' } = Astro.props;
 const dirFinal = join(process.cwd(), 'proyectos', proyecto, 'final');
 const todos = await pasosDelProyecto(dirFinal);
 const delPaso = todos.de(n);
@@ -20,7 +22,7 @@ if (!delPaso) throw new Error(`Proyecto ${proyecto}: no existe el PASO ${n}`);
 const { archivo, an } = delPaso;
 const datos = paso(an, n);
 const titulo = datos.titulo.charAt(0).toUpperCase() + datos.titulo.slice(1);
-const id = `proyecto/${slug}/paso-${n}`;
+const id = `${prefijo}/${slug}/paso-${n}`;
 const lineasCodigo = datos.codigo.split('\n').map((texto) => ({ texto }));
 // Lo que el paso agrega en otros archivos (en un proyecto con Vite, las líneas de main.ts que lo conectan)
 const enOtros = datos.arreglar ? [] : todos.archivos.filter((x) => x !== delPaso).flatMap((x) => cambiosEn(x.an, n).map((c) => ({ ...c, archivo: x.archivo })));

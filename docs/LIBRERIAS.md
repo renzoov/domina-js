@@ -1,6 +1,6 @@
 # Plan: sección «Librerías»
 
-> Estado: **portada hecha (6-dic-2026), proyectos sin construir.** /librerias muestra los 10 proyectos en un bento por nivel, cada uno con «Próximamente», y el índice de las librerías. Los datos están en `src/data/librerias.ts`: al publicar un proyecto, se le pone `publicado: true`. El botón «Librerías» de la navegación y de la portada ya enlaza a la sección.
+> Estado: **portada hecha (6-dic-2026) y proyecto 1 publicado (Importador de contactos, diseño «Bandeja»).** /librerias muestra los 10 proyectos en un bento por nivel y el índice de las librerías; los que no tienen guía llevan «Próximamente». Los datos están en `src/data/librerias.ts`: al publicar un proyecto, se le pone `publicado: true`. El código va en el submódulo, en `proyectos/librerias/<NN-slug>/`; la guía, en `src/content/librerias/<slug>.mdx` (página `src/pages/librerias/[slug].astro`); `herramientas/proyectos.mjs` también los arma, verifica y comprime (zips en `dist/librerias/<slug>/`). El progreso se guarda como `libreria/<slug>/paso-n`.
 > Es la continuación de [`PROYECTOS.md`](PROYECTOS.md): primero los 30 proyectos con JavaScript solo, después estos 10 con las librerías más usadas para hacer aplicaciones.
 
 ## 1. Objetivo
