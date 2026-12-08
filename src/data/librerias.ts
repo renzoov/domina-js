@@ -76,7 +76,7 @@ export const proyectosLib: ProyectoLib[] = [
     librerias: ['Drizzle', 'argon2', 'jose', 'Zod'], publicado: true },
   { numero: 10, slug: 'generador-de-certificados', titulo: 'Generador de certificados', nivel: 'avanzado', tamano: 'ancho', servidor: true,
     resumen: 'Subes un logo y una lista de nombres, y bajas un ZIP con un certificado en PDF por persona.',
-    librerias: ['sharp', 'pdf-lib', 'fflate'] },
+    librerias: ['sharp', 'pdf-lib', 'fflate'], publicado: true },
 ];
 
 /** Las 24 librerías (más Express), para qué sirven, en el orden del índice de la portada */

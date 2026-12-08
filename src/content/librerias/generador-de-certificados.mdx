@@ -1,0 +1,313 @@
+---
+slug: generador-de-certificados
+carpeta: librerias/10-generador-de-certificados
+horas: 5
+sinDemo: true
+intro: '<b>La pila.</b> El Taller de carpintería de Don Lucho, el de la ferretería del <a href="/proyectos/tienda-pequena">proyecto 5</a>, entrega certificados. Subes el logo y pegas la lista de nombres, y el servidor te devuelve un ZIP con un PDF por persona. <b>sharp</b> deja listo el logo que mandó el celular: de lado, con margen blanco y sin transparencia. <b>pdf-lib</b> dibuja cada certificado con su propia fuente, para que salgan «Łucja» y «Nguyễn», y achica los nombres largos. <b>fflate</b> arma el ZIP, primero de una vez y después por partes, mientras se dibujan. <b>La página ya está hecha</b>: abre el ZIP mientras llega y apila cada certificado. Tú escribes el servidor, en 7 pasos.'
+lecciones: [servidor/servidor-http, servidor/archivos-y-streams, servidor/seguridad-node, iteradores/generadores, iteradores/iteracion-asincrona, biblioteca-estandar/unicode, navegador/archivos, herramientas/npm]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+import Oficial from '../../components/Oficial.astro';
+
+## Lo nuevo de este proyecto
+
+Hasta ahora, los servidores de esta serie recibían JSON y devolvían JSON. Este recibe **un archivo** y devuelve **archivos**: una imagen, PDF y un ZIP. Son tres formatos binarios, y cada uno tiene su librería.
+
+### sharp: la imagen, como llega
+
+El logo que sube la gente casi nunca está listo. La foto del celular mide 1800 × 2400, viene **de lado**, tiene mucho margen blanco y es un JPEG, que no tiene transparencia. ¿Por qué de lado? El celular no gira los píxeles: los guarda como salen del sensor y anota el giro aparte, en el **EXIF** (`orientation: 6` quiere decir «gírala 90° para verla bien»). El navegador lee esa nota; un PDF, no.
+
+**sharp** es la librería de imágenes más usada en Node. Por dentro usa libvips, escrita en C, y trae ese código ya compilado para tu sistema. Las operaciones se encadenan y corren todas juntas al final:
+
+```js
+const png = await sharp(original)
+  .rotate()                  // la gira según el EXIF
+  .trim({ threshold: 30 })   // recorta el margen
+  .unflatten()               // lo blanco, transparente
+  .resize(400, 400, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  .png({ palette: true })
+  .toBuffer();
+```
+
+### pdf-lib: dibujar un PDF
+
+Un PDF no es HTML: no hay cajas que se acomodan solas. Cada texto, línea o imagen va en una posición exacta, medida en **puntos** (1/72 de pulgada). Y el `(0, 0)` está **abajo** a la izquierda: la y crece hacia arriba.
+
+```
+(0, 595) ┌───────────────────────────────────┐ (842, 595)
+         │            CERTIFICADO            │  y = 419
+         │          Ana Quispe Mamani        │  y = 289
+         │                                   │
+  (0, 0) └───────────────────────────────────┘ (842, 0)
+```
+
+**pdf-lib** crea y modifica PDF con JavaScript puro, sin programas aparte. Para centrar un texto hay que medirlo: `widthOfTextAtSize()` dice cuántos puntos ocupa.
+
+### Las letras que no están
+
+Todo PDF puede usar 14 fuentes sin incrustarlas, como Helvetica o Times. Pero esas fuentes solo traen las letras de **WinAnsi**, las de Europa occidental. Con «Łucja» o «Nguyễn», pdf-lib lanza un error: `WinAnsi cannot encode "Ł"`. La solución es **incrustar** una fuente que tenga esas letras. Aquí es Cormorant Garamond, y con `subset: true` solo van las letras que se usan. Lo que pasa con las letras que llegan de afuera lo viste en [Unicode](/biblioteca-estandar/unicode).
+
+### fflate: un ZIP, de una vez o por partes
+
+**fflate** comprime y descomprime ZIP en JavaScript puro, en Node y en el navegador. Tiene dos maneras de trabajar:
+
+| | `zipSync` | `Zip` |
+| --- | --- | --- |
+| Cómo se usa | le das todos los archivos y devuelve el ZIP | le das un archivo a la vez y te entrega pedazos |
+| El primer byte sale | cuando están todos los PDF | apenas está el primero |
+| En la memoria del servidor | los 24 PDF y el ZIP entero | lo que va pasando |
+
+La página usa las dos y te muestra la diferencia: cuándo llegó el primer byte y cómo caen los certificados.
+
+<Oficial enlaces={[{ nombre: 'sharp', url: 'https://sharp.pixelplumbing.com' }, { nombre: 'pdf-lib', url: 'https://pdf-lib.js.org' }, { nombre: 'fflate', url: 'https://github.com/101arrowz/fflate' }, { nombre: 'Express', url: 'https://expressjs.com' }]} />
+
+### Los archivos del proyecto
+
+```
+servidor.js          el servidor: Express, el logo, los PDF y el ZIP      ← los 7 pasos
+registro.js          lo que la página muestra de cada petición (ya está)
+publico/             la página «La pila», ya hecha
+publico/fuentes/     Cormorant Garamond (la del certificado) y las de la página
+publico/ejemplo/     logo-taller.jpg, el logo de ejemplo, tal como lo mandó un celular
+```
+
+## Antes de empezar
+
+1. **Necesitas Node 22.13 o más nuevo** (`node --version`).
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **En una terminal, en esa carpeta, corre `npm install`.** Baja Express, sharp, pdf-lib, @pdf-lib/fontkit y fflate, con la versión fija ([npm y dependencias](/herramientas/npm)). sharp no compila nada: npm baja el paquete ya hecho para tu sistema, como `@img/sharp-win32-x64`.
+4. **Corre `npm run dev`.** Es `node --watch servidor.js`: reinicia el servidor cada vez que guardas. Por ahora no escucha, porque falta el paso 1.
+
+<Nota tipo="consejo">
+**La página te dice qué falta.** Si una ruta todavía no existe, avisa en qué paso se escribe. Y la columna de la derecha muestra lo que anotó el servidor: cuánto tardó cada PDF y cómo subió su memoria.
+</Nota>
+
+## El paso a paso
+
+### Parte A: el servidor y el logo
+
+<Paso n={1} proyecto="librerias/10-generador-de-certificados" slug="generador-de-certificados" prefijo="libreria">
+
+En **`servidor.js`**, el servidor con **Express**. El final del archivo ya está: el 404 en JSON para `/api`, el manejador de errores y `app.listen()`. Tú escribes lo de arriba.
+
+- **`app.use(conRegistro)`**: `conRegistro` viene de `registro.js` y anota cada petición a `/api`. Va primero, para que vea todas.
+- **`express.static(PUBLICO)`** entrega la página. Solo lo que está en `publico/`: ni `servidor.js` ni nada de afuera.
+- **`/vendor/fflate.js`**: la página usa fflate en el navegador para abrir el ZIP mientras llega. No hay que copiarla: el servidor entrega el archivo de `node_modules` con `sendFile()`.
+- **`GET /api/actividad`** devuelve lo que anotó `conRegistro`.
+- **`Problema`** es un error que ya trae su código http: 400 (llegó algo mal) o 413 (es demasiado grande). El manejador de errores del final lo convierte en respuesta.
+
+Las importaciones de las librerías van en este bloque, pero cada una llega con el paso que la usa.
+
+<Comprueba>
+
+Abre http://localhost:3000. Está la página, pero en lugar del logo listo dice «Falta sharp (paso 2)», y abajo, «Todavía no existe POST /api/logo: se escribe en el paso 2». Abre http://localhost:3000/servidor.js: es un 404, el código no se entrega.
+
+</Comprueba>
+
+<Pistas>
+
+- `fileURLToPath(new URL('publico', import.meta.url))` es la carpeta `publico` al lado de `servidor.js`, esté donde esté el proyecto. Con `'./publico'` dependería de la carpeta desde la que corres `node`.
+- `respuesta.type('js')` pone `Content-Type: text/javascript`. Sin él, el navegador se niega a correr un módulo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="librerias/10-generador-de-certificados" slug="generador-de-certificados" prefijo="libreria">
+
+En **`servidor.js`**, arriba, `import sharp from 'sharp'`. Y **`POST /api/logo`**, que recibe el logo y lo devuelve listo.
+
+- **`leerFormulario()`**: un formulario con archivos llega como `multipart/form-data`, con las partes una tras otra, separadas por una frontera. No hace falta una librería para separarlas: la API de fetch ya sabe. `Readable.toWeb(pedido)` convierte el pedido en un *stream* de la web, `new Request()` lo envuelve y **`formData()`** devuelve cada campo, con los archivos como `File`. Si no es un formulario, es un 400.
+- **`prepararLogo()`**: si falta el archivo, un 400. **`metadata()`** lee el formato, el tamaño y la orientación sin abrir la imagen entera. Si el archivo no es una imagen, lanza: es otro 400. Solo pasan JPEG, PNG y WebP.
+- **La cadena de sharp**: `rotate()` sin números la gira según el EXIF, `trim()` recorta el margen, `unflatten()` vuelve transparente lo blanco, `resize(400, 400)` con `fit: 'contain'` la deja cuadrada sin deformarla y `png({ palette: true })` la guarda con 256 colores como máximo. `toBuffer()` devuelve los bytes.
+- **`anotar()`** le cuenta a la página cómo era el logo antes y cómo quedó.
+
+<Comprueba>
+
+Recarga la página. El logo de la izquierda es el original, tal como lo guardó el celular: de lado y con mucho margen. Debajo dice `jpeg · 1800 × 2400`, «orientación 6 (de lado)». El de la derecha es el que devolvió sharp: derecho, sin margen y sobre cuadros, porque el fondo es transparente. Pesa unos 28 KB.
+
+Con **Cambiar el logo**, sube un archivo que no sea imagen, como un `.txt` renombrado a `.png`: aparece en rojo «… no es una imagen».
+
+</Comprueba>
+
+<Pistas>
+
+- Prueba la cadena sin `rotate()`: el logo sale de lado. Sin `trim()`, el sello queda chiquito en medio del blanco.
+- `unflatten()` vuelve transparente **todo** lo blanco, también lo de adentro del logo. Con un logo de letras blancas sobre un fondo de color, sácalo.
+- `{ palette: true }` reduce los colores, como un GIF. Para un logo da igual; para una foto se notaría. Sin él, el PNG pesa el triple, y cada PDF unos 30 KB más.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: el certificado
+
+<Paso n={3} proyecto="librerias/10-generador-de-certificados" slug="generador-de-certificados" prefijo="libreria">
+
+En **`servidor.js`**, arriba, las importaciones de **pdf-lib** y de **fontkit**. Y **`POST /api/certificado`**, que devuelve un certificado.
+
+- **`LETRAS`**: las dos fuentes, leídas una sola vez al arrancar, con `await` fuera de una función (en un módulo se puede).
+- **`certificado()`**: `PDFDocument.create()` crea el documento y `registerFontkit(fontkit)` le enseña a leer fuentes TrueType. `embedFont(…, { subset: true })` incrusta cada fuente, `embedPng()` el logo y `addPage([842, 595])` una hoja A4 apaisada.
+- **El dibujo**: `drawRectangle()` el papel y los dos bordes, `drawImage()` el logo y `drawLine()` las líneas. `drawText()` va con el ayudante `centrado()`: le resta al medio la mitad de lo que mide el texto. La firma es un trazo de SVG que `drawSvgPath()` convierte en curvas del PDF. `save()` devuelve los bytes.
+- **`campo()`** lee un texto del formulario sin espacios de más; si falta o es muy largo, un 400. **`datosDelCurso()`** revisa las horas y la fecha y la escribe en castellano con `Intl.DateTimeFormat`.
+
+<Comprueba>
+
+Toca **Ver uno**: se abre el certificado de Ana Quispe Mamani, con el logo arriba y la firma de Don Lucho. Pesa unos 55 KB. Pon «Łucja Kowalczyk» primera en la lista y abre el suyo: la Ł está, porque la fuente va adentro del PDF.
+
+Ahora pon primera a «Rosa María de los Ángeles Espinoza Quintanilla»: su nombre se sale de la línea dorada, y hasta del borde. Eso se arregla en el paso 4.
+
+</Comprueba>
+
+<Pistas>
+
+- Cambia `LETRAS` por `await pdf.embedFont(StandardFonts.TimesRoman)` y pide el de Łucja: el servidor contesta 500, y en la terminal está el error `WinAnsi cannot encode "Ł"`.
+- Cada certificado es un PDF aparte, y lleva su propia copia de la fuente y del logo. Por eso pesan 55 KB y no 5.
+- La fecha se arma a las 12:00 UTC y se escribe con `timeZone: 'UTC'`. Así el certificado dice el mismo día que elegiste, esté donde esté el servidor.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="librerias/10-generador-de-certificados" slug="generador-de-certificados" prefijo="libreria">
+
+Dos cosas que pasan con los datos de verdad.
+
+**Los nombres largos.** En **`certificado()`**, dos líneas que ya estaban marcadas para este paso: mientras el nombre mida más de 600 puntos, el tamaño baja de 2 en 2, hasta un mínimo de 24. Lo mismo con el motivo («por completar el…»), de 1 en 1, hasta 11. Mide con `widthOfTextAtSize()` de la misma fuente con la que se dibuja.
+
+**La lista de nombres.** Llega pegada de una planilla o de un chat, y viene sucia. **`limpiarNombres()`** la deja lista para el paso 5:
+
+- `split(/\r?\n/)` la corta en líneas, también con los saltos de línea de Windows.
+- **`normalize('NFC')`** junta las tildes que llegan en dos pedazos. «María» se puede escribir con la «í» de una pieza o con una «i» y la tilde aparte, y se ven iguales, pero no son el mismo texto. Después de normalizar, sí.
+- Los espacios de más se juntan y las líneas vacías se saltan.
+- Los repetidos se quitan comparando en minúsculas, con `toLocaleLowerCase('es')`.
+- Si no queda ninguno, es un 400.
+
+<Comprueba>
+
+Con «Rosa María de los Ángeles Espinoza Quintanilla» primera en la lista, toca **Ver uno**: ahora entra en la línea, con la letra más chica (34 en lugar de 46). Cambia el curso por uno larguísimo y vuelve a abrirlo: el motivo también se achica.
+
+`limpiarNombres()` todavía no la usa ninguna ruta: la verás trabajar en el paso 5.
+
+</Comprueba>
+
+<Pistas>
+
+- ¿Por qué no achicar siempre todos? Porque la mayoría de los nombres caben a 46, y un certificado se ve mejor con el nombre grande.
+- Prueba en la consola de Node: `'María' === 'María'` da `false`, y `'María' === 'María'.normalize('NFC')` da `true`.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: el ZIP
+
+<Paso n={5} proyecto="librerias/10-generador-de-certificados" slug="generador-de-certificados" prefijo="libreria">
+
+En **`servidor.js`**, arriba, `strToU8` y `zipSync` de **fflate**. Y **`POST /api/certificados`**, que devuelve todos en un ZIP.
+
+- **`certificados()`** es una **función generadora asíncrona** (`async function*`): prepara el logo, lee el curso y limpia los nombres, y después arma los PDF de uno en uno y los entrega con `yield`, a medida que están. Quien la recorre con `for await` decide qué hace con cada uno. Así sirve igual para este paso que para el 6 ([generadores](/iteradores/generadores) y [iteración asíncrona](/iteradores/iteracion-asincrona)). Cada PDF lleva su número: `2026-001`, `2026-002`…
+- **`nombreDeArchivo()`**: `01-ana-quispe-mamani.pdf`. `normalize('NFD')` separa cada tilde de su letra y `\p{Mn}` la borra; la ł se cambia a mano, porque no es una «l» con tilde, es otra letra. Algunos programas no leen bien los nombres con tildes dentro de un ZIP.
+- **`zipSync()`** recibe `{ nombreDelArchivo: bytes }` y devuelve el ZIP entero. Los PDF van con `level: 0`, sin comprimir: ya vienen comprimidos por dentro, y comprimirlos otra vez casi no ahorra. El `LEEME.txt` sí se comprime.
+- **`attachment('certificados.zip')`** le dice al navegador que lo baje con ese nombre.
+
+<Comprueba>
+
+Deja **Todo junto** y toca **Armar los certificados**. Durante unos 2 segundos no pasa nada; después caen los 24 de golpe. «El primer byte llegó a los…» dice casi lo mismo que el tiempo total: el servidor no mandó nada hasta tener el ZIP entero. A la derecha está cada PDF con lo que tardó, y la memoria del proceso sube mientras los guarda.
+
+Toca un certificado de la pila para abrir su PDF, o **Bajar certificados.zip**. Agrega a la lista una línea vacía, espacios de más y un nombre repetido en minúsculas, y arma de nuevo: siguen siendo 24.
+
+</Comprueba>
+
+<Pistas>
+
+- La página abre el ZIP con `Unzip` de fflate mientras llega: por eso puede mostrar cada certificado sin esperar a bajarlo y descomprimirlo.
+- `Buffer.from(zipSync(…))`: fflate devuelve un `Uint8Array`, y `send()` de Express lo manda bien como `Buffer`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="librerias/10-generador-de-certificados" slug="generador-de-certificados" prefijo="libreria">
+
+En **`servidor.js`**, arriba, `Zip`, `ZipDeflate` y `ZipPassThrough` de fflate. Y **`POST /api/certificados/por-partes`**: el mismo ZIP, mandado mientras se arma.
+
+- **`new Zip((error, pedazo, final) => { … })`**: cada vez que el ZIP tiene un pedazo listo, llama a esa función, que lo escribe en la respuesta con `respuesta.write()`. Con `final`, cierra con `respuesta.end()`. Sin `Content-Length`, Node lo manda por partes (`Transfer-Encoding: chunked`).
+- **En el `for await`**: cada PDF es un `ZipPassThrough` (va tal cual, sin comprimir). `zip.add()` lo agrega y `push(pdf, true)` le da sus bytes y avisa que no hay más.
+- **Los encabezados** se ponen al llegar el primer PDF, no antes. Si el logo está mal, todavía no salió nada, y el manejador de errores puede contestar 400.
+- **Si quien pidió cierra la pestaña**, no tiene sentido seguir dibujando: el evento `'close'` marca `cortado`, y el bucle termina con `zip.terminate()`.
+- Al final, el `LEEME.txt` va con `ZipDeflate` (comprimido) y `zip.end()` escribe el índice del ZIP.
+
+<Comprueba>
+
+Elige **Por partes** y arma. Ahora el primer byte llega casi enseguida (unos 400 ms) y los certificados caen uno por uno, a medida que el servidor los termina. En el código de la derecha se ilumina `respuesta.write(pedazo)` con cada uno. El ZIP que bajas es el mismo.
+
+</Comprueba>
+
+<Pistas>
+
+- El índice de un ZIP va al **final**: dice dónde empieza cada archivo. Por eso se puede escribir de corrido, sin saber cuántos archivos vendrán.
+- Si algo falla a la mitad, ya se mandó un 200 y no se puede cambiar. Por eso el manejador de errores, si `headersSent`, corta la conexión: el navegador recibe un ZIP roto en lugar de uno que parece completo.
+- Con 24 certificados, la diferencia de memoria entre los dos modos se pierde entre lo que ya usa Node. Con 300 se nota: `zipSync` los guarda todos, y además el ZIP entero.
+
+</Pistas>
+
+</Paso>
+
+### Parte D: los límites
+
+<Paso n={7} proyecto="librerias/10-generador-de-certificados" slug="generador-de-certificados" prefijo="libreria">
+
+Un servidor que arma archivos con lo que le mandan necesita topes. Si no, alguien sube una imagen de 30.000 × 30.000 píxeles (en PNG, de un solo color, pesa unos KB, pero abierta ocupa 3,6 GB) o una lista de un millón de nombres, y lo deja sin memoria ([Seguridad en Node](/servidor/seguridad-node)).
+
+En **`servidor.js`**, **`LIMITES`**: 8 MB de subida, 40 millones de píxeles y 300 nombres. Y arriba aparecen cuatro líneas que los usan:
+
+- En **`leerFormulario()`**: si `Content-Length` pasa de 8 MB, un 413 antes de leer nada. Pero un cliente puede no mandarlo, o mentir. Por eso el cuerpo también pasa por **`hastaBytes()`**, un `TransformStream` que cuenta los bytes mientras pasan y corta el *stream* con un error al pasarse. Ese error sale de `formData()`, y el `catch` lo deja pasar tal cual.
+- En **`prepararLogo()`**: `metadata()` dice el ancho y el alto sin abrir la imagen. Si son más de 40 millones de píxeles, un 413 antes de que sharp la abra.
+- En **`limpiarNombres()`**: más de 300 nombres, un 413.
+
+<Comprueba>
+
+Abre la consola del navegador (F12) y pega:
+
+```js
+document.querySelector('#nombres').value = Array.from({ length: 301 }, (_, i) => `Persona ${i + 1}`).join('\n');
+```
+
+Toca **Armar los certificados**: aparece en rojo «Son 301 nombres: el máximo es 300 por vez», y no se dibujó ningún PDF. Sube como logo una foto de más de 8 MB: «La subida pasa de 8 MB».
+
+</Comprueba>
+
+<Pistas>
+
+- 413 es *Content Too Large*: el pedido es válido, pero demasiado grande.
+- sharp tiene su propio tope, `limitInputPixels`, de unos 268 millones de píxeles. El nuestro es más bajo y avisa con un mensaje claro.
+- Los mismos topes los puedes probar con `curl`, que no pasa por la página: `curl -F logo=@foto.jpg http://localhost:3000/api/logo -o logo.png`.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A recibir un formulario con archivos en **Express** sin librerías, con `Request.formData()`, y a entregar un archivo de `node_modules` al navegador.
+- A preparar imágenes con **sharp**: `metadata()`, `rotate()` según el EXIF, `trim()`, `unflatten()`, `resize()` con `fit: 'contain'` y PNG con paleta.
+- A dibujar un PDF con **pdf-lib**: puntos, el `(0, 0)` abajo, `drawText()`, `drawImage()`, `drawSvgPath()` y a centrar con `widthOfTextAtSize()`.
+- Por qué hay que **incrustar una fuente** para escribir «Łucja», y a achicar un texto hasta que cabe.
+- A limpiar nombres con `normalize('NFC')` y a quitarles las tildes con `normalize('NFD')`.
+- A producir resultados de a uno con una **función generadora asíncrona** y `for await`.
+- A armar un ZIP con **fflate**, de una vez con `zipSync` o **por partes** con `Zip`, y qué cambia para quien lo espera.
+- A poner **topes** a lo que llega: el tamaño, aunque no venga `Content-Length`, los píxeles y la cantidad.
+
+## Llévalo más lejos
+
+Ideas para seguir sin guía:
+
+- **Un código QR:** cada certificado con un QR que lleve a `/verificar/2026-014`, y una ruta que diga si ese número existe.
+- **Dos plantillas:** un selector en la página y otra función `certificado()`, con otros colores y otro orden.
+- **Desde un CSV:** una columna con el nombre y otra con las horas de cada persona (Papa Parse, del [proyecto 1](/librerias/importador-de-contactos)).
+- **Por correo:** en lugar del ZIP, mandar cada PDF a su dueño con Nodemailer, con un límite de envíos por minuto.
+- **Un solo PDF:** con `copyPages()` de pdf-lib, todos los certificados en un documento, una página por persona, listo para imprimir.
