@@ -14,6 +14,7 @@
 | **34 pizarrones** | visualizadores paso a paso de la pila, los scopes, la memoria y el event loop |
 | **Rayos X** | tu propio pizarrón: 12 pizarrones para modificar y 12 desafíos de refuerzo, también con asincronía |
 | **135 términos** | en un glosario enlazado a las lecciones |
+| **Proyectos y Librerías** | 40 proyectos guiados para practicar lo aprendido (ver más abajo) |
 
 ## Qué lo hace distinto
 
@@ -54,7 +55,7 @@ Cada uno se comprueba mirando lo que pasa en el pizarrón (la pila, las colas, l
 
 El intérprete corre en un Web Worker y no usa `eval`. Entiende `setTimeout`, `clearTimeout`, `queueMicrotask`, promesas (`then`, `catch`, `finally`, `Promise.all`, `race` y `allSettled`) y `async`/`await`. Sus sentencias son generadores, así que un `await` puede pausar una función a la mitad, y el event loop la retoma después. El orden de la consola se comprobó contra Node, y el tiempo es simulado: un temporizador de 1000 ms no hace esperar un segundo. Si el código usa algo que todavía no entiende (clases, generadores, `setInterval`, desestructuración…), dice qué es y en qué línea. Corta los bucles infinitos a los 400 pasos y desborda la pila a las 12 llamadas, para que el desborde se pueda ver. A Rayos X se llega desde un botón propio en la navegación, desde la portada y desde el final de cada Reto del motor.
 
-![La tarjeta de Rayos X en la portada, con el botón «Crea tu pizarrón», y al lado las tarjetas de Proyectos y Librerías, todavía con «Próximamente»](docs/capturas/portada-rayos-x.webp)
+![La tarjeta de Rayos X en la portada, con el botón «Crea tu pizarrón», y al lado las tarjetas de Proyectos y Librerías con sus botones](docs/capturas/portada-rayos-x.webp)
 
 ### Ejercicios que no son solo «escribe y ejecuta»
 
@@ -143,7 +144,7 @@ El progreso vive solo en tu navegador, sin cuentas ni servidor. Al final del [te
 - Todo se usa con el teclado: el pizarrón avanza con las flechas, los bloques de código que se desplazan reciben el foco y el foco siempre se ve, con una raya amarilla discontinua.
 - Las explicaciones del pizarrón y los avisos de los ejercicios se anuncian a los lectores de pantalla (`aria-live`).
 - Con «reducir movimiento» activado, las animaciones de tiza son instantáneas.
-- Las 154 páginas pasan [axe](https://github.com/dequelabs/axe-core) (WCAG 2.2 AA y buenas prácticas) sin fallas, en escritorio y en móvil, con el progreso vacío y con todo resuelto. La última revisión fue el 22 de noviembre de 2026.
+- Las 196 páginas, también las de Proyectos y Librerías, pasan [axe](https://github.com/dequelabs/axe-core) 4.13 (WCAG 2.2 AA y buenas prácticas) sin fallas, en escritorio y en móvil. La última revisión fue el 7 de diciembre de 2026. La del 22 de noviembre, sobre las páginas del curso, también probó el progreso vacío y con todo resuelto.
 
 ## Al compartir y en los buscadores
 
@@ -171,12 +172,13 @@ La dirección visual es **«Pizarrón y tiza amarilla»**: un tablero verde oscu
 
 ## Cómo correrlo
 
-Necesitas Node.js 22 o superior.
+Necesitas Node.js 22.23.4 o más nuevo. Clona con el submódulo de los proyectos: la compilación arma sus zips.
 
 ```sh
+git clone --recurse-submodules https://github.com/renzoov/domina-js.git
 npm install
 npm run dev       # servidor de desarrollo en http://localhost:4321
-npm run build     # sitio estático en ./dist, con el índice del buscador (Pagefind)
+npm run build     # sitio estático en ./dist, con los zips de los proyectos y el índice del buscador (Pagefind)
 npm run preview   # sirve ./dist para revisarlo antes de publicar
 ```
 
@@ -190,31 +192,39 @@ El sitio se publica en Cloudflare Pages con cada `git push` a `main`. `public/_h
 src/
 ├── content/
 │   ├── lecciones/      una lección por archivo .mdx (frontmatter: sección, tema, minutos, ejercicios…)
-│   └── retos/          el Reto del motor de cada sección, uno por archivo .mdx
+│   ├── retos/          el Reto del motor de cada sección, uno por archivo .mdx
+│   ├── proyectos/      la guía de cada proyecto
+│   └── librerias/      la guía de cada proyecto de Librerías
 ├── content.config.ts   el esquema de las lecciones y los retos
 ├── data/
 │   ├── temario.ts      el temario completo: secciones, temas, insignias de edición y el recorrido con los retos
 │   ├── glosario.ts     los términos del glosario y las lecciones donde se explican
 │   ├── rayos-x.ts      los pizarrones listos y los desafíos de Rayos X
+│   ├── proyectos.ts    los 30 proyectos (y librerias.ts, los 10 de Librerías)
 │   ├── ejercicios/     los ejercicios de cada sección, como datos (los de los retos, en ejercicios/retos/)
 │   └── visualizaciones.ts   los pasos de cada pizarrón escrito a mano
 ├── lib/
 │   ├── rayos-x.ts      el intérprete de Rayos X: recorre el código y genera los pasos del pizarrón
 │   ├── rayos-x-reglas.ts    comprueba los objetivos de los desafíos
+│   ├── pasos-proyecto.mjs   separa el código de cada proyecto en sus pasos
 │   └── resaltar.ts     colorea el código de los ejercicios
 ├── components/         StepVisualizer, menú del temario, buscador, botón de Rayos X y los formatos de ejercicio
 ├── layouts/            BaseLayout (barra lateral) y LessonLayout (lecciones y retos)
-├── pages/              portada, temario, glosario, Rayos X, 404, sitemap.xml y la ruta de cada lección y cada reto
+├── pages/              portada, temario, glosario, Rayos X, Proyectos, Librerías, 404, sitemap.xml y la ruta de cada lección, reto y guía
 ├── scripts/            visualizador, editor de tiza, Rayos X, corrección de ejercicios, sandbox y progreso
 ├── fuentes/            Tiza Domina y su licencia
 └── styles/global.css   tokens del pizarrón y estilos compartidos
 public/                 favicon, og.jpg (vista previa al compartir), robots.txt y _headers
+proyectos/              submódulo: el repositorio domina-js-proyectos
 docs/
 ├── PLAN.md             el plan del proyecto: temario, arquitectura y fases
+├── PROYECTOS.md        el plan de la sección Proyectos
+├── LIBRERIAS.md        el plan de la sección Librerías
 ├── capturas/           las imágenes de este README
 └── disenos/            direcciones de diseño archivadas
 herramientas/
 ├── verificar-ejercicios.mjs   ejecuta los ejercicios en Node y comprueba salidas, soluciones y errores
+├── proyectos.mjs              arma el inicial de cada proyecto, verifica sus pasos y crea los zips
 └── tiza-domina.py             genera la fuente de los títulos
 ```
 
@@ -225,12 +235,14 @@ Para agregar una lección:
 3. Si lleva ejercicios, agrégalos como datos en `src/data/ejercicios/`.
 4. Ejecuta `node herramientas/verificar-ejercicios.mjs`. Comprueba que cada «Ordena la salida» imprima lo que dice, que cada laboratorio se resuelva con su solución y que cada Detective lance el error que muestra.
 
-## Lo que viene
+## Proyectos y Librerías
 
-- **Proyectos:** 30 aplicaciones completas hechas solo con JavaScript, para hacer paso a paso, de la más fácil a una final grande. Cada una con su `proyecto-inicial.zip` (HTML y CSS hechos, el JavaScript por escribir), su `proyecto-final.zip` y una demo para probarla en el navegador. El código vive en su propio repositorio, [domina-js-proyectos](https://github.com/renzoov/domina-js-proyectos), que aquí es el submódulo `proyectos/`, y las demos se publican en [domina-js-proyectos.pages.dev](https://domina-js-proyectos.pages.dev/01-generador-de-paletas/final/). Ya está el primero, el [Generador de paletas](https://domina-js.pages.dev/proyectos/generador-de-paletas). El plan está en [`docs/PROYECTOS.md`](docs/PROYECTOS.md).
-- **Librerías:** 10 proyectos con las librerías más usadas para hacer aplicaciones (Zod, Prisma, Drizzle, Socket.IO, Chart.js, Leaflet, sharp y otras), sin frameworks de interfaz. Los que llevan servidor se hacen dos veces, con `node:http` y con Express, para comparar. El plan está en [`docs/LIBRERIAS.md`](docs/LIBRERIAS.md).
+Después de las lecciones, el sitio tiene dos secciones para construir aplicaciones completas, paso a paso, con pistas, la solución y los zips del proyecto inicial y del terminado:
 
-El detalle está en [`docs/PLAN.md`](docs/PLAN.md).
+- **[Proyectos](https://domina-js.pages.dev/proyectos):** 30 aplicaciones hechas solo con JavaScript.
+- **[Librerías](https://domina-js.pages.dev/librerias):** 10 proyectos con las librerías más usadas para hacer aplicaciones.
+
+El código, las demos y el detalle de cada proyecto están en su propio repositorio, [domina-js-proyectos](https://github.com/renzoov/domina-js-proyectos), que aquí es el submódulo `proyectos/`. Los planes de las dos secciones están en [`docs/PROYECTOS.md`](docs/PROYECTOS.md) y [`docs/LIBRERIAS.md`](docs/LIBRERIAS.md), y el del sitio entero, en [`docs/PLAN.md`](docs/PLAN.md).
 
 ## ¿Encontraste un error?
 

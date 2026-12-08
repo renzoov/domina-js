@@ -23,7 +23,7 @@ export interface ProyectoLib {
   tamano: TamanoLib;
   /** Solo en las destacadas: lo que hace la aplicación, en tres o cuatro frases cortas */
   puntos?: string[];
-  /** Con servidor de Node: se hace dos veces, con node:http y con Express */
+  /** Con servidor de Node y Express (el 7 y el 9 empiezan con node:http) */
   servidor?: boolean;
   /** Ya tiene su guía: la tarjeta enlaza a ella. Si no, se muestra apagada, con «Próximamente» */
   publicado?: boolean;

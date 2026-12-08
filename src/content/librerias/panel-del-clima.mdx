@@ -169,7 +169,7 @@ El `catch` traduce lo que lanza fetch: un `DOMException` llamado **`TimeoutError
 
 Lo mismo con axios. **`axios.create()`** arma un **cliente**, `clima`, con lo que se repite en cada pedido: la dirección base y el tiempo máximo. Después, **`pedirConAxios()`** es una línea: `clima.get('/forecast', { params, signal, timeout })`. Todo lo del paso 3 que hacías a mano, axios lo hace solo:
 
-| | fetch | axios |
+| <span class="sr-only">Aspecto</span> | fetch | axios |
 | --- | --- | --- |
 | La URL | `URLSearchParams`, a mano | `params`, un objeto |
 | Un 400 o un 500 | Se cumple: revisas `res.ok` | Falla con un `AxiosError`, con la respuesta en `error.response` |

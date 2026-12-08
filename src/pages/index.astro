@@ -53,7 +53,7 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
             <section class="proxima abierta" style="--c: var(--naranja)" aria-labelledby="librerias-titulo">
               <p class="proxima-etq">¿Y después?</p>
               <h2 id="librerias-titulo" class="proxima-tit">Librerías</h2>
-              <p class="proxima-txt">10 proyectos con las librerías que se usan en el trabajo: Zod, Prisma, Socket.IO, Chart.js y más, con un servidor nativo y otro con Express.</p>
+              <p class="proxima-txt">10 proyectos con las librerías que se usan en el trabajo: Zod, Prisma, Socket.IO, Chart.js y más, con servidores de Node y Express.</p>
               <BotonSeccion texto="Ver librerías" href="/librerias" color="naranja" icono="paquete" variante="grande" pronto={false} />
             </section>
           </div>
@@ -78,7 +78,7 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
           <p class="detalle">Sección {primeraTema.seccion.numero}, {primeraTema.seccion.titulo} · {primera.data.minutos} min · {primera.data.ejercicios.length} ejercicios</p>
           <a class="btn btn--y" href={primeraUrl}>Abrir la lección<Icono nombre="der" /></a>
           {pila && <p class="nota">¿Ya programas en otro lenguaje? Salta directo a <a href={`/${pila.data.seccion}/${pila.data.tema}`}>{pila.data.titulo}</a> y mira al motor por dentro.</p>}
-          <p class="nota">Los temas se publican uno a uno: en el menú de la izquierda ves cuáles ya están.</p>
+          <p class="nota">El temario completo está en el menú de la izquierda, sección por sección.</p>
         </section>
       )}
   </div>

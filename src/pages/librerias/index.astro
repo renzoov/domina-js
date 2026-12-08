@@ -17,7 +17,7 @@ const nivelDe = (n: number) => proyectosLib.find((p) => p.numero === n)!.nivel;
 // Mientras un proyecto no tenga su guía, su tarjeta no es un enlace
 const etiqueta = (p: { publicado?: boolean }) => (p.publicado ? 'a' : 'div');
 ---
-<BaseLayout sinBarra titulo="Librerías · domina-js" descripcion="10 proyectos con las librerías que se usan en el trabajo: Zod, Papa Parse, Leaflet, Chart.js, Socket.IO, Prisma y más. Primero lo nativo, después la librería, y los servidores con node:http y con Express.">
+<BaseLayout sinBarra titulo="Librerías · domina-js" descripcion="10 proyectos con las librerías que se usan en el trabajo: Zod, Papa Parse, Leaflet, Chart.js, Socket.IO, Prisma y más. Primero lo nativo, después la librería, y los servidores con Node y Express.">
   <div class="pj-pagina lb-pagina">
     <header class="cab">
       <p class="sello">¿Y después?</p>
@@ -28,7 +28,7 @@ const etiqueta = (p: { publicado?: boolean }) => (p.publicado ? 'a' : 'div');
       <ol class="como" aria-label="Cómo funciona cada proyecto">
         <li><span class="n" aria-hidden="true">1</span><span><b>Instala con npm.</b> Cada proyecto trae su <code>package.json</code> con las versiones fijas: <code>npm install</code> y la guía coincide con lo que tienes.</span></li>
         <li><span class="n" aria-hidden="true">2</span><span><b>Primero lo nativo.</b> Qué problema resuelve cada librería, qué ya trae el lenguaje y su documentación oficial.</span></li>
-        <li><span class="n" aria-hidden="true">3</span><span><b>Construye y compara.</b> Paso a paso, con pistas y la solución. Los servidores, dos veces: con <code>node:http</code> y con Express.</span></li>
+        <li><span class="n" aria-hidden="true">3</span><span><b>Construye y compara.</b> Paso a paso, con pistas y la solución. Los servidores van con Express, y en dos de ellos lo escribes primero con <code>node:http</code>, para ver qué te ahorra.</span></li>
       </ol>
 
       <ul class="leyenda" aria-label="Proyectos por nivel">
@@ -51,7 +51,7 @@ const etiqueta = (p: { publicado?: boolean }) => (p.publicado ? 'a' : 'div');
                 <span class="fantasma" aria-hidden="true">{String(p.numero).padStart(2, '0')}</span>
                 <span class="arriba">
                   <span class="num"><span class="sr-only">Proyecto </span>{p.numero}</span>
-                  {p.servidor && <span class="node" title="Necesita Node: se hace con node:http y con Express">Node · Express</span>}
+                  {p.servidor && <span class="node" title="Necesita Node: el servidor es de Express">Node · Express</span>}
                   {!p.publicado && <span class="aviso">Próximamente</span>}
                 </span>
                 <h3>{p.titulo}</h3>
