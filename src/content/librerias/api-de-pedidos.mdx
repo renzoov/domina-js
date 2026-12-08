@@ -1,0 +1,416 @@
+---
+slug: api-de-pedidos
+carpeta: librerias/09-api-de-pedidos
+horas: 6
+sinDemo: true
+intro: '<b>Todo o nada.</b> La API de pedidos de la Ferretería Don Lucho, la tienda del <a href="/proyectos/tienda-pequena">proyecto 5</a>: sus 40 productos, cuentas con contraseña y pedidos. <b>Drizzle</b> describe las tablas en JavaScript y escribe las consultas, y el carrito se vuelve pedido dentro de una <b>transacción</b>: si falta una pieza, no se descuenta ninguna. <b>argon2</b> guarda las contraseñas, <b>jose</b> firma los tokens JWT y <b>Zod</b> revisa todo lo que llega. Primero con <code>node:http</code>; al final, la misma API con <b>Express</b>. <b>La página ya está hecha</b> y muestra cada sentencia que corre la base: tú escribes el esquema, la semilla y la API, en 10 pasos.'
+lecciones: [servidor/sqlite, servidor/servidor-http, servidor/seguridad-node, navegador/fetch, objetos/json, control-de-flujo/errores-y-excepciones, asincronia/async-await, herramientas/npm]
+---
+import Paso from '../../components/proyectos/Paso.astro';
+import Comprueba from '../../components/proyectos/Comprueba.astro';
+import Pistas from '../../components/proyectos/Pistas.astro';
+import Nota from '../../components/Nota.astro';
+import Oficial from '../../components/Oficial.astro';
+
+## Lo nuevo de este proyecto
+
+Este proyecto hace par con el [8, la biblioteca](/librerias/biblioteca-de-prestamos): los dos guardan datos en SQLite, con migraciones y contraseñas. Pero cada pieza está hecha con otra librería, para que puedas compararlas.
+
+| | Proyecto 8 | Proyecto 9 |
+| --- | --- | --- |
+| Las tablas y las consultas | Prisma, con su propio lenguaje | Drizzle, en JavaScript |
+| Las contraseñas | bcrypt | argon2 |
+| Quién eres en cada petición | una sesión en la base y una cookie | un token firmado (JWT) |
+| Lo que llega | revisado a mano | revisado con Zod |
+| El servidor | Express | `node:http`, y después Express |
+
+### Drizzle: las tablas en JavaScript
+
+**Drizzle** también es un ORM, pero más delgado que Prisma. Las tablas se describen en un archivo de JavaScript, con una función por tipo de columna, y las consultas se escriben casi como el SQL que mandan:
+
+```js
+export const productos = sqliteTable('productos', {
+  id: text().primaryKey(),
+  precio: integer().notNull(),
+  stock: integer().notNull(),
+});
+
+await db.select().from(productos).where(eq(productos.id, 'p07'));
+// select "id", "precio", "stock" from "productos" where "productos"."id" = 'p07'
+```
+
+No hay que generar ningún cliente. Las migraciones las arma **drizzle-kit**, un programa de la terminal: compara `esquema.js` con la última migración y escribe el SQL que falta.
+
+### Todo o nada
+
+Pagar un carrito no es una sola escritura: hay que descontar el stock de cada producto, guardar el pedido y guardar sus líneas. Si el taladro no alcanza cuando el martillo ya se descontó, la base no puede quedar a medias. Una **transacción** junta varias sentencias en una sola: o se guardan todas (`COMMIT`), o se deshacen todas (`ROLLBACK`). En el proyecto 8 la usaste para prestar un libro; aquí es la protagonista, y la página te la muestra sentencia por sentencia.
+
+### argon2: un hash que pide memoria
+
+En el 8, bcrypt repetía el cálculo muchas veces para que adivinar fuera lento. **argon2** ganó en 2015 el concurso para elegir el sucesor, y además de tiempo **pide memoria**: 64 MiB por cada intento. Una tarjeta gráfica prueba miles de claves en paralelo, pero no tiene memoria para tantas a la vez. Todo lo que hace falta para verificar va dentro del texto ([Seguridad en Node](/servidor/seguridad-node)):
+
+```
+$argon2id$v=19$m=65536,t=3,p=4$<la sal>$<el hash>
+  ↑ variante  ↑ 64 MiB, 3 pasadas, 4 hilos
+```
+
+### Un token en lugar de una sesión
+
+En el 8, cada sesión era una fila de la base, y en cada pedido había que buscarla. Un **JWT** (JSON Web Token) lleva los datos adentro y viene **firmado**:
+
+```
+eyJhbGciOiJIUzI1NiJ9 . eyJzdWIiOiIxIiwiZXhwIjoxNzY1…} . 4Xq9…
+     cabecera             contenido (base64)              firma
+```
+
+El contenido se lee sin ninguna clave, así que no es secreto: dice quién eres (`sub`) y hasta cuándo vale (`exp`). La firma es un cálculo del resto con una clave que solo tiene el servidor. Si alguien cambia el contenido, la firma deja de calzar. El servidor confía en el token sin buscar nada en la base, y eso tiene un costo: no se puede anular antes de que venza. Por eso dura poco, 15 minutos. **jose** es la librería que lo firma y lo revisa.
+
+### Zod en la puerta
+
+La API no sabe quién le escribe: puede ser la página, `curl` o alguien que manda `"cantidad": -2` o `"precio": 1`. **Zod** describe la forma que deben tener los datos y la revisa antes de tocar la base. Ya lo usaste en el [proyecto 1](/librerias/importador-de-contactos) para las filas de un CSV, y en el 7 para los mensajes del chat.
+
+<Oficial enlaces={[{ nombre: 'Drizzle', url: 'https://orm.drizzle.team/docs/overview' }, { nombre: 'drizzle-kit', url: 'https://orm.drizzle.team/docs/kit-overview' }, { nombre: 'argon2 para Node', url: 'https://github.com/ranisalt/node-argon2' }, { nombre: 'jose', url: 'https://github.com/panva/jose' }, { nombre: 'Zod', url: 'https://zod.dev' }, { nombre: 'Express', url: 'https://expressjs.com' }]} />
+
+### Los archivos del proyecto
+
+```
+servidor.js          las rutas, la API y, al final, Express               ← pasos 1, 4, 6, 7, 9 y 10
+esquema.js           las tablas, con Drizzle                             ← pasos 2, 5 y 8
+semilla.js           los datos de prueba                                 ← paso 3 (y líneas en 5 y 8)
+drizzle/             las migraciones: las crea npx drizzle-kit generate
+db.js                la conexión con la base (ya está)
+registro.js          lo que la página muestra de cada petición (ya está)
+productos.js         los 40 productos de la ferretería (ya está)
+drizzle.config.js    dónde están el esquema, las migraciones y la base (ya está)
+publico/             la página «Todo o nada», ya hecha
+tienda.db            la base: aparece con la primera migración
+```
+
+## Antes de empezar
+
+1. **Necesitas Node 22.13 o más nuevo** (`node --version`).
+2. **Descarga el proyecto inicial** (el botón de arriba), descomprímelo y abre la carpeta en tu editor.
+3. **En una terminal, en esa carpeta, corre `npm install`.** Baja Drizzle, drizzle-kit, argon2, jose, Zod, Express y better-sqlite3, con la versión fija ([npm y dependencias](/herramientas/npm)). argon2 y better-sqlite3 traen código compilado para tu sistema; `package.json` ya permite sus scripts de instalación (`allowScripts`). Si npm avisa que bloqueó los de `esbuild`, no pasa nada: drizzle-kit funciona igual.
+4. **Corre `npm run dev`.** Es `node --watch servidor.js`: reinicia el servidor cada vez que guardas. Por ahora no escucha, porque falta el paso 1.
+
+<Nota tipo="consejo">
+**Usa dos terminales**: una con `npm run dev`, que se queda corriendo, y otra para `drizzle-kit` y la semilla. Y deja la página abierta: pregunta a la API cada segundo, así que se pone al día sola.
+</Nota>
+
+## El paso a paso
+
+### Parte A: la API a mano y la base
+
+<Paso n={1} proyecto="librerias/09-api-de-pedidos" slug="api-de-pedidos" prefijo="libreria">
+
+En **`servidor.js`**, la API con **`node:http`**, sin librerías. El servidor ya está creado arriba: llama a `atender` con cada petición. Tú escribes `atender` y lo que necesita.
+
+- **Una lista de rutas.** Cada ruta es un objeto con su método, su camino y una función `hacer`. El camino puede tener huecos: `/api/productos/:id` calza con `/api/productos/p07`, y `params.id` vale `'p07'`. `buscarRuta()` compara el camino pedazo por pedazo.
+- **`hacer` no sabe nada de http.** Recibe `{ params, query, cuerpo }` y devuelve `{ estado, datos }`. Gracias a eso, en el paso 10 la misma lista sirve para Express.
+- **`Problema`** es un error que ya trae su código: 400 (llegó algo mal), 401 (no sabemos quién eres), 404 (no existe) y 409 (choca con lo que hay en la base). `correr()` lo convierte en respuesta. Cualquier otro error es un 500, y su detalle se queda en la consola del servidor.
+- **`leerJSON()`** junta el cuerpo, que llega en pedazos, con un límite de tamaño, y lo pasa por `JSON.parse`. Si no es JSON, es un 400.
+- Lo que no empieza con `/api/` es un archivo de `publico/`. Lo entrega `entregarArchivo()`, de `registro.js`, que no deja salir de esa carpeta.
+
+La primera ruta es `GET /api/actividad`: la página la usa para mostrar lo que le llega a la API. Las importaciones de las librerías van en este bloque, pero cada una llega con el paso que la usa.
+
+<Comprueba>
+
+Abre http://localhost:3000. Está la página, pero el catálogo dice que todavía no existe `GET /api/productos`. Abre http://localhost:3000/api/nada: es un 404 en JSON, `{"error":"No existe GET /api/nada"}`. Y http://localhost:3000/servidor.js también es 404: el código no se entrega.
+
+</Comprueba>
+
+<Pistas>
+
+- `new URL(pedido.url, 'http://localhost')` separa el camino (`pathname`) de la query (`searchParams`). El dominio da igual: `pedido.url` solo trae el camino.
+- `for await (const pedazo of pedido)`: el pedido es un *stream*, y así se leen sus pedazos uno tras otro.
+- Si una ruta lanza un error que no es un `Problema`, la página recibe «Algo falló en el servidor» y tú ves el error completo en la terminal. Al que usa la API no le sirve ver tu código.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={2} proyecto="librerias/09-api-de-pedidos" slug="api-de-pedidos" prefijo="libreria">
+
+En **`esquema.js`**, la primera tabla: **`productos`**. `sqliteTable('productos', {...})` es la tabla, y cada columna es una función con su tipo:
+
+- `text()` e `integer()` son los tipos de SQLite.
+- `primaryKey()` marca la columna que identifica cada fila: el id de la tienda, como `'p07'`.
+- `notNull()` prohíbe dejarla vacía.
+
+**El precio va en céntimos**, como entero: S/ 24.90 se guarda como 2490. Con decimales, `0.1 + 0.2` da `0.30000000000000004`, y en dinero eso no puede pasar.
+
+Esto todavía no toca la base. En la otra terminal:
+
+```sh
+npx drizzle-kit generate --name productos   # escribe drizzle/0000_productos.sql
+npx drizzle-kit migrate                     # crea tienda.db y le aplica la migración
+```
+
+<Comprueba>
+
+Apareció la carpeta `drizzle/`. Abre `0000_productos.sql`: es un `CREATE TABLE` con tus 7 columnas. En `drizzle/meta/` está el diario de migraciones (`_journal.json`) y una foto del esquema. Y junto a `servidor.js` apareció `tienda.db`.
+
+</Comprueba>
+
+<Pistas>
+
+- `drizzle-kit` lee `drizzle.config.js`: ahí dice que el esquema está en `esquema.js`, las migraciones en `drizzle/` y la base en `tienda.db`.
+- `migrate` anota en la tabla `__drizzle_migrations` cuáles ya aplicó. Si lo corres otra vez, no hace nada.
+- Si `generate` dice *No schema changes*, no guardaste `esquema.js`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={3} proyecto="librerias/09-api-de-pedidos" slug="api-de-pedidos" prefijo="libreria">
+
+En **`semilla.js`**, los 40 productos de la ferretería entran a la base. La lista está en `productos.js`, ya hecha.
+
+- `db.insert(productos).values(PRODUCTOS)` agrega las 40 filas en una sola sentencia.
+- **`onConflictDoUpdate`**: si el producto ya existe (porque corriste la semilla antes), en lugar de fallar lo actualiza. `excluded` es la fila que se quería insertar. Así puedes correr la semilla las veces que quieras, y el stock vuelve siempre a lo de siempre.
+
+better-sqlite3 es **síncrono**: cada consulta termina antes de seguir. Igual puedes poner `await`: Drizzle deja esperar las consultas, para que el código se vea como con cualquier otra base.
+
+Las cuentas de prueba llegan en el paso 5. Para correr la semilla:
+
+```sh
+node semilla.js
+```
+
+<Comprueba>
+
+La terminal dice `Listo: 40 productos`. Córrela otra vez: no falla y sigue diciendo 40. Si tienes la extensión de SQLite en tu editor, abre `tienda.db`: el taladro (`p07`) tiene stock 2 y precio 18900.
+
+</Comprueba>
+
+<Pistas>
+
+- `npx drizzle-kit studio` abre **Drizzle Studio** en el navegador, para mirar y editar las tablas.
+- Sin `onConflictDoUpdate`, la segunda vez falla con `UNIQUE constraint failed: productos.id`: el id ya existe.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={4} proyecto="librerias/09-api-de-pedidos" slug="api-de-pedidos" prefijo="libreria">
+
+Vuelve a **`servidor.js`**. Arriba, en el bloque del paso 1, agrega las importaciones de Zod, de `db.js`, de la tabla y de las funciones de `drizzle-orm` (están entre los cambios). Ahora, **leer**, con la pregunta revisada por Zod.
+
+- **`Pagina`** es un esquema de Zod. Lo que llega por la URL es texto (`"2"`), y `z.coerce.number()` lo convierte en número antes de revisarlo. `int()`, `min(1)` y `max(20)` ponen los límites, y `default(1)` pone el valor si no vino. Sin `max`, cualquiera podría pedirte un millón de filas de una vez.
+- **`validar()`** usa `safeParse()`, que no lanza: devuelve `{ success, data }` o `{ success: false, error }`. Cada problema de `error.issues` tiene su camino (`path`) y su mensaje. Con ellos arma un 400 que dice qué campo está mal.
+- `z.config(z.locales.es())` pone los mensajes de Zod en castellano.
+- **Una página con Drizzle**: `select().from(productos).orderBy(asc(productos.id)).limit(por).offset((pagina - 1) * por)`. `count()` cuenta todas las filas, para saber cuántas páginas hay.
+- **`.get()`** trae una sola fila, o `undefined` si no hay ninguna. Sin él, la consulta trae una lista.
+
+<Comprueba>
+
+El catálogo aparece con sus dibujos y su stock, de 8 en 8, con «1 de 5» arriba. En «A la API le llega» está cada `GET`, con sus 2 sentencias. Tócalo: en el centro están el `select … limit 8 offset 0` y el `select count(*)`. Abre http://localhost:3000/api/productos?pagina=0: un 400 con `"campos": { "pagina": "Demasiado pequeño…" }`.
+
+</Comprueba>
+
+<Pistas>
+
+- Sin `orderBy`, SQLite no promete ningún orden, y una fila podría salir en dos páginas distintas.
+- El `limit 8 offset 0` aparece con los números puestos: es la opción `verbose` de better-sqlite3, que `db.js` le pasa a `registro.js`. Drizzle manda los valores aparte, nunca pegados al texto del SQL. Por eso, aunque alguien escriba `p07' OR 1=1` en la URL, no hay inyección de SQL.
+
+</Pistas>
+
+</Paso>
+
+### Parte B: cuentas y tokens
+
+<Paso n={5} proyecto="librerias/09-api-de-pedidos" slug="api-de-pedidos" prefijo="libreria">
+
+En **`esquema.js`**, la tabla **`usuarios`**:
+
+- `integer().primaryKey({ autoIncrement: true })`: el id, numerado solo.
+- `correo` con **`unique()`**: la base misma no deja dos cuentas con el mismo correo.
+- `clave` guarda el hash de argon2, nunca la contraseña.
+- `integer({ mode: 'timestamp' })`: en la base es un número (segundos desde 1970), y Drizzle lo convierte en un `Date` al leerlo y al escribirlo.
+
+Y en **`semilla.js`**, arriba, las importaciones de `usuarios` y de `argon2`, y abajo, las líneas de las cuentas de prueba: `argon2.hash()` arma el hash una sola vez, y Ana, Beto y Caro lo reciben. `onConflictDoNothing()` las saltea si ya existen.
+
+```sh
+npx drizzle-kit generate --name usuarios
+npx drizzle-kit migrate
+node semilla.js
+```
+
+<Comprueba>
+
+`0001_usuarios.sql` tiene el `CREATE TABLE` y un `CREATE UNIQUE INDEX` para el correo. La migración de productos no cambió, y los 40 productos siguen ahí. En la tabla `usuarios`, la columna `clave` empieza con `$argon2id$v=19$m=65536,t=3,p=4$`.
+
+</Comprueba>
+
+<Pistas>
+
+- Las tres cuentas tienen el mismo hash porque se calculó una sola vez. Calcúlalo dentro del `for` y verás tres distintos: cada `hash()` usa una sal nueva.
+- `node semilla.js` tarda un poco más que antes: es argon2 haciendo su trabajo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={6} proyecto="librerias/09-api-de-pedidos" slug="api-de-pedidos" prefijo="libreria">
+
+En **`servidor.js`**, agrega arriba las importaciones de `usuarios` y de `argon2`, y escribe **crear cuenta** y **entrar**.
+
+- **`Registro`** usa `z.strictObject`, que rechaza cualquier campo de más. El correo se limpia antes de revisarse: `trim()`, `toLowerCase()` y, con `.pipe(z.email())`, recién entonces se revisa que sea un correo. La clave, de 10 letras como mínimo.
+- `POST /api/registro` pregunta antes si el correo existe. Si existe, contesta 409. Si no, `argon2.hash()` y `insert(...).returning().get()`, que devuelve la fila recién creada, con su id.
+- `POST /api/entrar` busca la cuenta y usa **`argon2.verify(hash, clave)`**.
+- **El mismo error para todo**: si falla el correo o la contraseña, el mensaje es el mismo. Y `verify()` corre siempre, con un hash de nadie si el correo no existe. Si no, la respuesta rápida delataría quién tiene cuenta.
+- `publico()` elige lo que sale: el id, el nombre y el correo. El hash nunca sale del servidor.
+
+<Comprueba>
+
+Arriba, entra con `beto@correo.pe` y una contraseña cualquiera: «El correo o la contraseña no coinciden». En «A la API le llega», ese `POST /api/entrar` tardó unos 100 ms: es argon2. Entra con `tornillo-flojo`: la página saluda, pero avisa que la API todavía no da un token. Toca «Crear cuenta» y prueba una clave corta: Zod dice qué campo falla.
+
+</Comprueba>
+
+<Pistas>
+
+- ¿Y si dos personas se registran con el mismo correo en el mismo milisegundo? Las dos preguntan, las dos ven que no existe y las dos insertan. Ahí te cuida el `unique()` del paso 5: el segundo insert lanza un error y nunca quedan dos cuentas.
+- `argon2.needsRehash(hash, opciones)` dice si un hash se hizo con opciones más débiles que las de ahora. Sirve para subir la seguridad poco a poco: al entrar, si hace falta, se guarda un hash nuevo.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={7} proyecto="librerias/09-api-de-pedidos" slug="api-de-pedidos" prefijo="libreria">
+
+En **`servidor.js`**, los **tokens con jose**. Arriba va la importación de `SignJWT` y `jwtVerify`. También hay dos líneas en lo que ya escribiste: la del token en las respuestas de entrar y crear cuenta (paso 6), y la de `correr()` que revisa el token (paso 1).
+
+- **`firmar(usuario)`** arma el JWT: el nombre en el contenido, `setSubject` con el id, la fecha de hoy (`setIssuedAt`), `setExpirationTime('15m')` y la firma HS256 con `SECRETO`.
+- La página guarda el token y lo manda en cada petición, en la cabecera **`Authorization: Bearer <token>`**.
+- **`usuarioDelToken()`** separa el `Bearer` y llama a `jwtVerify()`, que revisa la firma y la fecha. Si algo falla, lanza un error con su `code`. `ERR_JWT_EXPIRED` quiere decir que venció, y se contesta distinto para que la página sepa que hay que volver a entrar.
+- Una ruta con **`token: true`** pasa por `usuarioDelToken` antes de correr, y recibe al usuario en `entrada.usuario`. La primera es `GET /api/yo`.
+
+<Nota tipo="cuidado">
+`SECRETO` sale de la variable de entorno `SECRETO`. La clave que trae el código es solo para practicar. En un servidor de verdad, usa una larga y al azar, que no esté en el repositorio. Quien la tenga puede firmar tokens a nombre de cualquiera.
+</Nota>
+
+<Comprueba>
+
+Entra como Ana. Arriba aparece ella, con «el token vale 14:59 más», y la cuenta baja cada segundo. En las DevTools, en *Application › Local Storage*, está el token. Pégalo en un decodificador de JWT, o en la consola con `JSON.parse(atob(token.split('.')[1]))`, y lee `sub`, `iat` y `exp`. Ahora prueba el botón **Token tocado**: cambia `sub` a 2 sin poder rehacer la firma, y el tubo dice que jose lo paró (401).
+
+</Comprueba>
+
+<Pistas>
+
+- `algorithms: ['HS256']` en `jwtVerify`: así nadie te cuela un token firmado con otro algoritmo.
+- Guardar el token en localStorage es cómodo, pero un script ajeno que corriera en la página podría leerlo. La cookie `HttpOnly` del proyecto 8 no tiene ese problema. Por eso muchas apps mandan el JWT dentro de una cookie así.
+
+</Pistas>
+
+</Paso>
+
+### Parte C: el pedido
+
+<Paso n={8} proyecto="librerias/09-api-de-pedidos" slug="api-de-pedidos" prefijo="libreria">
+
+En **`esquema.js`**, las dos últimas tablas: **`pedidos`** y **`lineas`**. Arriba, en el bloque del paso 2, va la importación de `relations`.
+
+- `usuarioId: integer().notNull().references(() => usuarios.id)` es una **clave foránea**: SQLite no deja guardar un pedido de un usuario que no existe. `db.js` la activa con `PRAGMA foreign_keys = ON`.
+- Cada línea guarda **el precio de ese momento**. Si mañana sube el martillo, el pedido de hoy no cambia.
+- **`relations()`** no crea nada en la base: le cuenta a Drizzle cómo se unen las tablas (un pedido tiene muchas líneas, cada línea tiene un producto). Sirve para pedir un pedido con sus líneas en una sola consulta, en el paso 9.
+
+En **`semilla.js`**, dos líneas: borrar las líneas y los pedidos, en ese orden (primero las que apuntan a otra tabla). Así la semilla deja la tienda sin pedidos.
+
+```sh
+npx drizzle-kit generate --name pedidos
+npx drizzle-kit migrate
+node semilla.js
+```
+
+<Comprueba>
+
+`0002_pedidos.sql` crea las dos tablas, cada una con sus `FOREIGN KEY`. Hay tres migraciones en `drizzle/`, y `_journal.json` tiene tres entradas.
+
+</Comprueba>
+
+<Pistas>
+
+- Las columnas se llaman como las escribiste: `usuarioId`. Si prefieres `usuario_id` en la base, pon el nombre en la columna: `integer('usuario_id')`.
+
+</Pistas>
+
+</Paso>
+
+<Paso n={9} proyecto="librerias/09-api-de-pedidos" slug="api-de-pedidos" prefijo="libreria">
+
+En **`servidor.js`**, arriba, la importación de `pedidos` y `lineas`. Y el corazón del proyecto: **`POST /api/pedidos`**, todo o nada.
+
+- **`Pedido`** revisa el carrito: una lista de 1 a 20 líneas, cada una con un `id` como `p07` y una cantidad entera de 1 a 20. `z.strictObject` rechaza un `precio` que venga de afuera: **el precio lo pone el servidor**, leído de la base. Y `refine()` agrega una regla propia: cada producto va una sola vez.
+- **`db.transaction((tx) => { … }, { behavior: 'immediate' })`**: todo lo de adentro se guarda junto o no se guarda nada. Si algo lanza un error a la mitad, SQLite deshace lo que ya había hecho. Con better-sqlite3, la función es **síncrona**: no es `async`, y cada consulta termina con `.get()`, `.all()` o `.run()`. Mientras corre, no se mete ninguna otra petición. `immediate` toma la base para escribir desde el principio (`BEGIN IMMEDIATE`).
+- **Descontar y revisar en una sola sentencia**: `` update(productos).set({ stock: sql`${productos.stock} - ${cantidad}` }).where(and(eq(productos.id, id), gte(productos.stock, cantidad))) ``. Es decir, «resta, pero solo si alcanza». Si no alcanza, no cambia ninguna fila, y `.returning().get()` da `undefined`. `gte` quiere decir «mayor o igual».
+- Si no alcanza, se busca el producto para decir cuántos quedan, y un `Problema` 409 hace el `ROLLBACK`.
+- Si todo alcanzó, se guardan el pedido (`returning()` trae su id) y sus líneas.
+
+`GET /api/pedidos` trae tus pedidos con **`db.query`**: `with: { lineas: { with: { producto: … } } }` usa las relaciones del paso 8, y Drizzle arma una sola consulta con JSON adentro.
+
+<Comprueba>
+
+Agrega al carrito un taladro, dos martillos y un destornillador, y paga. En el tubo aparecen, una por una: `BEGIN IMMEDIATE`, tres `update` con «1 fila», el `insert` del pedido, el de las líneas («3 filas») y `COMMIT`. A la derecha se ilumina la parte de la ruta que mandó cada una. El stock del catálogo baja.
+
+Ahora pon un martillo y **dos** taladros (queda 1): el martillo se descuenta, el taladro da «0 filas», todo se tacha, sale `ROLLBACK` y la API contesta 409, «Solo quedan 1 de «Taladro percutor»». El martillo sigue con su número de antes. Prueba también los botones **Cantidad −2** y **Con un precio inventado**: los para Zod, sin abrir ninguna transacción.
+
+</Comprueba>
+
+<Pistas>
+
+- ¿Por qué no leer el stock, revisar en JavaScript y después guardar el número nuevo? Porque entre leer y guardar puede pasar otra compra. Con «resta si alcanza» en la misma sentencia, la base revisa y escribe de una vez. Prueba **Dos a la vez por el último**: dos pedidos por lo que queda; uno se lo lleva y el otro recibe 409.
+- Con una base asíncrona, como PostgreSQL, la transacción sería `async (tx) => { await … }`. La idea es la misma.
+- `tx.rollback()` también deshace todo, pero lanza un error genérico. Un `Problema` deshace y además dice qué pasó.
+
+</Pistas>
+
+</Paso>
+
+### Parte D: la misma API, con Express
+
+<Paso n={10} proyecto="librerias/09-api-de-pedidos" slug="api-de-pedidos" prefijo="libreria">
+
+En **`servidor.js`**, arriba, `import express from 'express'`. Y el último bloque: **Express hace lo que escribiste a mano en el paso 1**.
+
+- `express.json()` lee el cuerpo y lo deja en `pedido.body`, como tu `leerJSON()`.
+- `app.get(ruta, …)` y `app.post(ruta, …)` buscan la ruta y llenan `pedido.params` con los huecos, como tu `buscarRuta()`. `pedido.query` ya viene como objeto.
+- El `for` registra **las mismas rutas de tu lista**, y cada una corre con la misma `correr()`. No cambia ninguna.
+- `express.static()` entrega `publico/`, como tu `entregarArchivo()`.
+- El último `app.use`, con **cuatro parámetros**, es el manejador de errores de Express. Ahí llega el JSON roto que no pudo leer `express.json()`.
+- `atender = app`: desde ahora atiende Express. El servidor http es el mismo, y por fuera la API contesta igual.
+
+<Comprueba>
+
+Recarga la página y usa la tienda: todo funciona igual. En «A la API le llega», cada petición nueva dice `Express` en lugar de `node:http`.
+
+</Comprueba>
+
+<Pistas>
+
+- Compara los dos: tu versión son unas 60 líneas, y la de Express, unas 15. Lo que ganas es menos código; lo que pierdes es ver cómo funciona. Ahora ya lo sabes.
+- Express 5 espera las funciones `async`: si una lanza, el error llega solo al manejador de errores. En Express 4 había que atraparlo a mano.
+
+</Pistas>
+
+</Paso>
+
+## Lo que aprendiste
+
+- A escribir una API con **`node:http`**: rutas con huecos, el cuerpo en pedazos, errores con su código, y a entregar archivos sin dejar salir de una carpeta.
+- A describir tablas con **Drizzle** (`sqliteTable`, `primaryKey`, `unique`, `references`, `relations`) y a crear y aplicar migraciones con **drizzle-kit**.
+- A consultar con Drizzle: `select` con `where`, `orderBy`, `limit` y `offset`, `count()`, `insert` con `returning` y `onConflictDoUpdate`, `update` con `sql`, `delete` y `db.query` con `with`.
+- Qué hace una **transacción**: `BEGIN`, `COMMIT`, `ROLLBACK`, y a descontar stock sin que dos compras se pisen.
+- A guardar contraseñas con **argon2** y por qué pide memoria.
+- A firmar y revisar **JWT** con **jose**, qué lleva un token y qué no se puede hacer con él.
+- A revisar todo lo que llega con **Zod**: `coerce`, `strictObject`, `pipe`, `refine` y los mensajes en castellano.
+- A pasar la misma API a **Express** sin tocar las rutas.
+
+## Llévalo más lejos
+
+Ideas para seguir sin guía:
+
+- **Un administrador:** una columna `rol` en `usuarios`, el rol dentro del token, y rutas `token: 'admin'` para cambiar precios y stock.
+- **Tokens que se renuevan:** un token corto para las peticiones y otro largo, guardado en la base, solo para pedir uno nuevo. Así puedes cerrar la sesión de verdad borrando el largo.
+- **Pagina con cursor:** `?despues=p16` con `where(gt(productos.id, despues))` en lugar de `offset`. Si alguien agrega un producto mientras paginas, ninguno sale dos veces.
+- **Cancelar un pedido:** `POST /api/pedidos/:id/cancelar`, que devuelve el stock de cada línea dentro de una transacción.
+- **La tienda de verdad:** cambia el `app.js` del [proyecto 5](/proyectos/tienda-pequena) para que lea los productos de esta API y pague con ella.

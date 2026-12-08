@@ -111,7 +111,9 @@ const ABRIR_SERVIDOR_LIB = (pkg) => {
   const comandos = Object.keys(pkg.scripts ?? {}).filter((n) => que[n]).map((n) => `- \`npm run ${n}\`: ${que[n]}`.replace('npm run test', 'npm test'));
   const prisma = pkg.dependencies?.prisma ? `
 
-La base de datos todavía no existe: la creas tú con Prisma, desde el paso 2 (la guía te dice qué correr).` : '';
+La base de datos todavía no existe: la creas tú con Prisma, desde el paso 2 (la guía te dice qué correr).` : pkg.dependencies?.['drizzle-kit'] ? `
+
+La base de datos todavía no existe: la creas tú con drizzle-kit, desde el paso 2 (la guía te dice qué correr).` : '';
   return `Este proyecto es un servidor de Node con librerías: necesitas Node ${node} o más nuevo. Desde esta
 carpeta, en una terminal, corre \`npm install\` (una sola vez) y después:
 
@@ -178,7 +180,7 @@ async function inicial(carpeta) {
   rmSync(destino, { recursive: true, force: true });
   // Ni los archivos de pasos (van como esqueleto), ni el LEEME, ni lo que deja el proyecto al correr (SOBRA)
   // Las migraciones de Prisma tampoco: las crea quien sigue la guía, con `prisma migrate dev`
-  const fuera = (origen) => nombres.some((a) => origen.replaceAll(sep, '/').endsWith('/' + a)) || origen.endsWith(sep + 'LEEME.md') || SOBRA.test(origen) || /[\\/]prisma[\\/]migrations([\\/]|$)/.test(origen);
+  const fuera = (origen) => nombres.some((a) => origen.replaceAll(sep, '/').endsWith('/' + a)) || origen.endsWith(sep + 'LEEME.md') || SOBRA.test(origen) || /[\\/](prisma[\\/]migrations|drizzle)([\\/]|$)/.test(origen);
   cpSync(final, destino, { recursive: true, filter: (origen) => !fuera(origen) });
   for (const { archivo, an } of dePasos) writeFileSync(join(destino, archivo), archivoEnPaso(an, 0));
   const an = dePasos[0].an;

@@ -73,7 +73,7 @@ export const proyectosLib: ProyectoLib[] = [
     librerias: ['Prisma', 'bcrypt'], publicado: true },
   { numero: 9, slug: 'api-de-pedidos', titulo: 'API de pedidos para la tienda', nivel: 'avanzado', tamano: 'ancho', servidor: true,
     resumen: 'El backend de la tienda: el carrito se vuelve pedido en una transacción, con tokens JWT.',
-    librerias: ['Drizzle', 'argon2', 'jose', 'Zod'] },
+    librerias: ['Drizzle', 'argon2', 'jose', 'Zod'], publicado: true },
   { numero: 10, slug: 'generador-de-certificados', titulo: 'Generador de certificados', nivel: 'avanzado', tamano: 'ancho', servidor: true,
     resumen: 'Subes un logo y una lista de nombres, y bajas un ZIP con un certificado en PDF por persona.',
     librerias: ['sharp', 'pdf-lib', 'fflate'] },
