@@ -31,7 +31,6 @@ const retos = new Map((await getCollection('retos')).map((r) => [r.data.seccion,
     <Buscador />
     <ol class="secciones">
       {temario.map((s) => {
-        const hay = s.temas.filter((t) => disponibles.has(`${s.slug}/${t.slug}`)).length;
         // Todas empiezan cerradas: las abre la persona, y el script en línea de BaseLayout
         // recuerda cuáles abrió mientras dura la visita
         return (
@@ -40,7 +39,7 @@ const retos = new Map((await getCollection('retos')).map((r) => [r.data.seccion,
               <summary>
                 <span class="num" aria-hidden="true">{s.numero}</span>
                 <span class="nombre"><span class="sr-only">Sección {s.numero}: </span>{s.titulo}</span>
-                <span class="cuantos" aria-label={`${hay} de ${s.temas.length} temas publicados`}>{hay}/{s.temas.length}</span>
+                <span class="cuantos" data-cuantos={s.temas.map((t) => `${s.slug}/${t.slug}`).join(',')} aria-label={`0 de ${s.temas.length} temas leídos`}>0/{s.temas.length}</span>
                 <span class="flecha" aria-hidden="true"><Icono nombre="bajar" /></span>
               </summary>
               <ol class="temas">
@@ -95,6 +94,16 @@ const retos = new Map((await getCollection('retos')).map((r) => [r.data.seccion,
       const oculta = !(ids.length && resueltos === ids.length);
       if (marca && marca.hidden !== oculta) marca.hidden = oculta;
     });
+    // Cuántos temas de cada sección leíste hasta el final
+    document.querySelectorAll<HTMLElement>('[data-menu] [data-cuantos]').forEach((el) => {
+      const claves = (el.dataset.cuantos || '').split(',').filter(Boolean);
+      const leidos = claves.filter((c) => datos.leidas[c]).length;
+      const texto = `${leidos}/${claves.length}`;
+      if (el.textContent !== texto) {
+        el.textContent = texto;
+        el.setAttribute('aria-label', `${leidos} de ${claves.length} temas leídos`);
+      }
+    });
     const p = document.querySelector<HTMLElement>('[data-menu] [data-progreso]');
     const texto = `Llevas ${hechos} de ${total} ejercicios resueltos`;
     if (p && hechos && (p.hidden || p.textContent !== texto)) {
@@ -112,7 +121,7 @@ const retos = new Map((await getCollection('retos')).map((r) => [r.data.seccion,
     });
   });
   // El primer pintado lo hace el script en línea de BaseLayout, antes de que se dibuje la página;
-  // aquí solo se actualiza cuando resuelves un ejercicio
+  // aquí solo se actualiza cuando resuelves un ejercicio o terminas de leer una lección
   document.addEventListener('domina:progreso', pintarProgreso);
 
 </script>

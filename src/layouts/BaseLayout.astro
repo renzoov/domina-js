@@ -100,13 +100,26 @@ const imagenCompartir = new URL('/og.jpg', Astro.site).href;
         </div>
         <script is:inline>
           // Corre antes de que se pinte la página, para que la barra lateral no salte al navegar:
-          // 1. pinta el progreso (marcas ✓ y "Llevas…"), que cambia la altura de los temas;
+          // 1. pinta el progreso (temas leídos por sección, marcas ✓ y "Llevas…"), que cambia la altura de los temas;
           // 2. la devuelve a la posición en que la dejaste. Solo se mueve si el tema actual quedó fuera de la vista.
           // El mismo cálculo del progreso está en MenuTemario.astro, que lo repite cuando resuelves un ejercicio.
           (() => {
             const barra = document.currentScript.previousElementSibling;
             let resueltos = {};
-            try { resueltos = JSON.parse(localStorage.getItem('domina-js:progreso:v1') || '{}').ejercicios || {}; } catch {}
+            let leidas = {};
+            try {
+              const guardado = JSON.parse(localStorage.getItem('domina-js:progreso:v1') || '{}');
+              resueltos = guardado.ejercicios || {};
+              leidas = guardado.leidas || {};
+            } catch {}
+            barra.querySelectorAll('[data-menu] [data-cuantos]').forEach((el) => {
+              const claves = (el.dataset.cuantos || '').split(',').filter(Boolean);
+              const leidos = claves.filter((c) => leidas[c]).length;
+              if (leidos) {
+                el.textContent = `${leidos}/${claves.length}`;
+                el.setAttribute('aria-label', `${leidos} de ${claves.length} temas leídos`);
+              }
+            });
             let hechos = 0;
             let total = 0;
             barra.querySelectorAll('[data-menu] a[data-tema]').forEach((a) => {

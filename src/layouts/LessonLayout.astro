@@ -86,7 +86,7 @@ const urlReporte = reportarLeccion(Astro.url.pathname.replace(/\.html$/, ''), re
         </aside>
       )}
 
-      <nav class="pasar" data-pagefind-ignore aria-label="Lecciones vecinas">
+      <nav class="pasar" data-pagefind-ignore aria-label="Lecciones vecinas" data-fin-leccion={`${seccion.slug}/${temaActual}`}>
         {siguiente && (hay(siguiente) ? (
           <a class="sigue" href={`/${siguiente.clave}`} data-astro-prefetch="viewport">
             <span class="sigue-txt">
@@ -120,7 +120,21 @@ const urlReporte = reportarLeccion(Astro.url.pathname.replace(/\.html$/, ''), re
 </BaseLayout>
 
 <script>
-  import { resumen } from '../scripts/progreso';
+  import { resumen, marcarLeida } from '../scripts/progreso';
+
+  // La lección cuenta como leída cuando llegas al final: los enlaces a la siguiente
+  const fin = document.querySelector<HTMLElement>('[data-fin-leccion]');
+  if (fin?.dataset.finLeccion) {
+    const clave = fin.dataset.finLeccion;
+    const vigia = new IntersectionObserver((entradas) => {
+      if (entradas.some((e) => e.isIntersecting)) {
+        marcarLeida(clave);
+        vigia.disconnect();
+      }
+    });
+    vigia.observe(fin);
+  }
+
   function pintar() {
     const el = document.querySelector<HTMLElement>('[data-hechos]');
     if (!el) return;

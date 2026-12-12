@@ -5,6 +5,8 @@ const CLAVE = 'domina-js:progreso:v1';
 
 interface Progreso {
   ejercicios: Record<string, true>;
+  /** Lecciones leídas hasta el final, por clave "seccion/tema" */
+  leidas: Record<string, true>;
   predicciones: { aciertos: number; total: number };
 }
 
@@ -13,10 +15,10 @@ function leer(): Progreso {
     const crudo = localStorage.getItem(CLAVE);
     if (crudo) {
       const p = JSON.parse(crudo);
-      return { ejercicios: p.ejercicios ?? {}, predicciones: p.predicciones ?? { aciertos: 0, total: 0 } };
+      return { ejercicios: p.ejercicios ?? {}, leidas: p.leidas ?? {}, predicciones: p.predicciones ?? { aciertos: 0, total: 0 } };
     }
   } catch {}
-  return { ejercicios: {}, predicciones: { aciertos: 0, total: 0 } };
+  return { ejercicios: {}, leidas: {}, predicciones: { aciertos: 0, total: 0 } };
 }
 
 function guardar(p: Progreso) {
@@ -37,6 +39,14 @@ export function desmarcarEjercicio(id: string) {
   const p = leer();
   if (!p.ejercicios[id]) return;
   delete p.ejercicios[id];
+  guardar(p);
+}
+
+/** Marca una lección como leída (clave "seccion/tema") */
+export function marcarLeida(clave: string) {
+  const p = leer();
+  if (p.leidas[clave]) return;
+  p.leidas[clave] = true;
   guardar(p);
 }
 
@@ -72,7 +82,7 @@ export function exportarProgreso(): string {
  * queda resuelto. Devuelve cuántos ejercicios nuevos sumó, o lanza un Error con un mensaje para mostrar.
  */
 export function importarProgreso(texto: string): { nuevos: number; total: number } {
-  let datos: { app?: unknown; progreso?: { ejercicios?: unknown; predicciones?: { aciertos?: unknown; total?: unknown } } };
+  let datos: { app?: unknown; progreso?: { ejercicios?: unknown; leidas?: unknown; predicciones?: { aciertos?: unknown; total?: unknown } } };
   try {
     datos = JSON.parse(texto);
   } catch {
@@ -88,6 +98,12 @@ export function importarProgreso(texto: string): { nuevos: number; total: number
     if (typeof id === 'string' && id.length < 100 && !actual.ejercicios[id]) {
       actual.ejercicios[id] = true;
       nuevos++;
+    }
+  }
+  const leidas = datos.progreso?.leidas;
+  if (leidas && typeof leidas === 'object' && !Array.isArray(leidas)) {
+    for (const clave of Object.keys(leidas)) {
+      if (clave.length < 100) actual.leidas[clave] = true;
     }
   }
   const p = datos.progreso?.predicciones;
