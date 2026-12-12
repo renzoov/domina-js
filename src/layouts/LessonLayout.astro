@@ -89,7 +89,13 @@ const urlReporte = reportarLeccion(Astro.url.pathname.replace(/\.html$/, ''), re
       {!reto && (
         <label class="leida" data-pagefind-ignore>
           <input type="checkbox" data-leida={`${seccion.slug}/${temaActual}`} />
-          <span>Terminé esta lección</span>
+          <span class="caja" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4.6 12.8c1.8 1.6 3.4 3.3 5 5.2 3-4.7 6.3-9 10-12.8" /></svg>
+          </span>
+          <span class="leida-txt">
+            <span class="leida-tit"><span class="no">¿Terminaste esta lección?</span><span class="si">¡Lección terminada!</span></span>
+            <span class="leida-sub"><span class="no">Márcala y se suma a tu avance de la sección {seccion.numero}.</span><span class="si">Ya cuenta en el temario. Si quieres repasarla, desmárcala.</span></span>
+          </span>
         </label>
       )}
 
@@ -255,18 +261,57 @@ const urlReporte = reportarLeccion(Astro.url.pathname.replace(/\.html$/, ''), re
   .articulo :global(kbd) { font: 600 0.85em var(--mono); padding: 1px 6px; border: 1.5px solid var(--chalk-45); border-radius: 4px; }
 
   /* Paso a la lección siguiente: tarjeta de tiza alineada con el texto */
+  /* «Terminé esta lección»: una tarjeta de tiza amarilla que pide atención; marcada, pasa a verde */
   .leida {
-    display: inline-flex; align-items: center; gap: 10px;
+    position: relative;
+    display: flex; align-items: center; gap: 18px;
+    width: 100%; max-width: var(--measure);
     margin-top: 72px;
-    padding: 9px 14px 9px 10px;
-    font: 700 0.95rem/1 var(--read); color: var(--chalk);
-    border: 2px solid var(--chalk-15); border-radius: var(--r-chalk);
+    padding: 20px 22px;
+    background: var(--y-06);
+    border: 2px dashed color-mix(in srgb, var(--y) 55%, transparent);
+    border-radius: var(--r-chalk);
     cursor: pointer;
+    transition: background 200ms var(--ease-out), border-color 200ms var(--ease-out), transform 200ms var(--ease-out);
   }
-  .leida:hover { border-color: var(--chalk-45); }
-  .leida input { width: 20px; height: 20px; margin: 0; accent-color: var(--lima); cursor: pointer; }
-  .leida:has(input:checked) { border-color: color-mix(in srgb, var(--lima) 55%, transparent); }
-  .leida:has(input:focus-visible) { outline: 3px solid var(--y); outline-offset: 2px; }
+  .leida:hover { background: var(--y-12); border-color: var(--y); }
+  .leida:active { transform: scale(0.99); }
+  /* La casilla real sigue ahí para el teclado y los lectores de pantalla; se ve la dibujada */
+  .leida input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .leida:has(input:focus-visible) { outline: 3px solid var(--y); outline-offset: 3px; }
+
+  .caja {
+    display: grid; place-items: center; flex: none;
+    width: 44px; height: 44px;
+    border: 3px solid var(--y);
+    border-radius: 46% 54% 42% 58% / 56% 44% 56% 44%;
+    color: var(--board-lo);
+    transition: background 200ms var(--ease-out), border-color 200ms var(--ease-out), transform 300ms var(--ease-out);
+  }
+  .caja svg {
+    width: 28px; height: 28px;
+    fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 30; stroke-dashoffset: 30;
+    transition: stroke-dashoffset 350ms var(--ease-out) 80ms;
+  }
+  .leida:hover .caja { transform: rotate(-4deg); }
+
+  .leida-txt { display: grid; gap: 6px; min-width: 0; }
+  .leida-tit { font: 700 clamp(1.3rem, 2vw, 1.55rem) / 1.15 var(--hand); color: var(--y); }
+  .leida-sub { font: 400 0.92rem/1.4 var(--read); color: var(--chalk-70); }
+  .leida .si { display: none; }
+
+  /* Marcada */
+  .leida:has(input:checked) { background: color-mix(in srgb, var(--lima) 8%, transparent); border-style: solid; border-color: color-mix(in srgb, var(--lima) 60%, transparent); }
+  .leida:has(input:checked) .caja { background: var(--lima); border-color: var(--lima); transform: rotate(-3deg); }
+  .leida:has(input:checked) .caja svg { stroke-dashoffset: 0; }
+  .leida:has(input:checked) .leida-tit { color: var(--lima); }
+  .leida:has(input:checked) .no { display: none; }
+  .leida:has(input:checked) .si { display: inline; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .leida, .caja, .caja svg { transition: none; }
+  }
   .leida + .pasar { margin-top: 28px; }
   .pasar { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin-top: 72px; max-width: var(--measure); }
   .sigue {
