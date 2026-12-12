@@ -50,6 +50,17 @@ export function marcarLeida(clave: string) {
   guardar(p);
 }
 
+export function desmarcarLeida(clave: string) {
+  const p = leer();
+  if (!p.leidas[clave]) return;
+  delete p.leidas[clave];
+  guardar(p);
+}
+
+export function leccionLeida(clave: string) {
+  return !!leer().leidas[clave];
+}
+
 export function ejercicioResuelto(id: string) {
   return !!leer().ejercicios[id];
 }

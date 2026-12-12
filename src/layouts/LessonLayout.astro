@@ -86,7 +86,14 @@ const urlReporte = reportarLeccion(Astro.url.pathname.replace(/\.html$/, ''), re
         </aside>
       )}
 
-      <nav class="pasar" data-pagefind-ignore aria-label="Lecciones vecinas" data-fin-leccion={`${seccion.slug}/${temaActual}`}>
+      {!reto && (
+        <label class="leida" data-pagefind-ignore>
+          <input type="checkbox" data-leida={`${seccion.slug}/${temaActual}`} />
+          <span>Terminé esta lección</span>
+        </label>
+      )}
+
+      <nav class="pasar" data-pagefind-ignore aria-label="Lecciones vecinas">
         {siguiente && (hay(siguiente) ? (
           <a class="sigue" href={`/${siguiente.clave}`} data-astro-prefetch="viewport">
             <span class="sigue-txt">
@@ -120,19 +127,14 @@ const urlReporte = reportarLeccion(Astro.url.pathname.replace(/\.html$/, ''), re
 </BaseLayout>
 
 <script>
-  import { resumen, marcarLeida } from '../scripts/progreso';
+  import { resumen, marcarLeida, desmarcarLeida, leccionLeida } from '../scripts/progreso';
 
-  // La lección cuenta como leída cuando llegas al final: los enlaces a la siguiente
-  const fin = document.querySelector<HTMLElement>('[data-fin-leccion]');
-  if (fin?.dataset.finLeccion) {
-    const clave = fin.dataset.finLeccion;
-    const vigia = new IntersectionObserver((entradas) => {
-      if (entradas.some((e) => e.isIntersecting)) {
-        marcarLeida(clave);
-        vigia.disconnect();
-      }
-    });
-    vigia.observe(fin);
+  // La lección cuenta como leída solo cuando la persona marca «Terminé esta lección»; se puede desmarcar
+  const casilla = document.querySelector<HTMLInputElement>('[data-leida]');
+  if (casilla?.dataset.leida) {
+    const clave = casilla.dataset.leida;
+    casilla.checked = leccionLeida(clave);
+    casilla.addEventListener('change', () => (casilla.checked ? marcarLeida(clave) : desmarcarLeida(clave)));
   }
 
   function pintar() {
@@ -253,6 +255,19 @@ const urlReporte = reportarLeccion(Astro.url.pathname.replace(/\.html$/, ''), re
   .articulo :global(kbd) { font: 600 0.85em var(--mono); padding: 1px 6px; border: 1.5px solid var(--chalk-45); border-radius: 4px; }
 
   /* Paso a la lección siguiente: tarjeta de tiza alineada con el texto */
+  .leida {
+    display: inline-flex; align-items: center; gap: 10px;
+    margin-top: 72px;
+    padding: 9px 14px 9px 10px;
+    font: 700 0.95rem/1 var(--read); color: var(--chalk);
+    border: 2px solid var(--chalk-15); border-radius: var(--r-chalk);
+    cursor: pointer;
+  }
+  .leida:hover { border-color: var(--chalk-45); }
+  .leida input { width: 20px; height: 20px; margin: 0; accent-color: var(--lima); cursor: pointer; }
+  .leida:has(input:checked) { border-color: color-mix(in srgb, var(--lima) 55%, transparent); }
+  .leida:has(input:focus-visible) { outline: 3px solid var(--y); outline-offset: 2px; }
+  .leida + .pasar { margin-top: 28px; }
   .pasar { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin-top: 72px; max-width: var(--measure); }
   .sigue {
     display: flex; align-items: center; gap: 22px;
