@@ -60,6 +60,21 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
         </div>
       </section>
 
+      <section class="creador" aria-labelledby="creador-titulo">
+        <div class="creador-texto">
+          <p class="creador-etq">¿Quién lo inventó?</p>
+          <h2 id="creador-titulo">Lo escribió <span>Brendan Eich</span>, en diez días</h2>
+          <p class="creador-txt">En mayo de 1995, <b>Netscape</b> quería un lenguaje sencillo para su navegador y se lo encargó a <b>Brendan Eich</b>, un programador estadounidense. La primera versión salió en unos <b>diez días</b>. Pasó por dos nombres antes del definitivo, y años después Eich cofundó <b>Mozilla</b>, la organización detrás de Firefox.</p>
+          <p class="creador-nota">La historia sigue en <a href="/antes-de-empezar/que-es-javascript-hoy">Qué es JavaScript hoy</a>: cómo pasó de esos diez días a ECMAScript y a una edición nueva cada año.</p>
+        </div>
+        <div class="pizarra" role="img" aria-label="Los tres nombres del lenguaje: Mocha y LiveScript tachados, JavaScript subrayado, y diez palitos de tiza por los diez días">
+          <p class="nombre tachado">Mocha</p>
+          <p class="nombre tachado">LiveScript</p>
+          <p class="nombre final">JavaScript</p>
+          <p class="dias"><span class="palitos"><i></i><i></i><i></i><i></i><i class="cruz"></i></span><span class="palitos"><i></i><i></i><i></i><i></i><i class="cruz"></i></span> 10 días</p>
+        </div>
+      </section>
+
       <section class="como" aria-labelledby="como-titulo">
         <h2 id="como-titulo">Cómo se aprende aquí</h2>
         <ol>
@@ -147,6 +162,41 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
   .proxima :global(.seccion.grande .ico) { width: 26px; height: 26px; }
   .proxima :global(.seccion.grande .txt) { font-size: 1.45rem; }
 
+  /* Quién lo creó: escrito en el pizarrón, sin tarjeta; los nombres viejos tachados con tiza */
+  .creador {
+    display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 56px; align-items: center;
+    padding-top: 120px; max-width: 1080px;
+  }
+  .creador-etq { margin: 0 0 10px; font: 700 1.2rem/1 var(--hand); color: var(--pink); transform: rotate(-2deg); width: fit-content; }
+  .creador h2 { margin-bottom: 18px; }
+  .creador h2 span { background: linear-gradient(transparent 82%, var(--y-90) 82% 94%, transparent 94%); }
+  .creador-txt { margin: 0 0 14px; max-width: 58ch; font-size: 1.05rem; line-height: 1.6; color: var(--chalk-70); }
+  .creador-txt b { color: var(--chalk); }
+  .creador-nota { margin: 0; font-size: 0.92rem; color: var(--azul); }
+  .creador-nota a { color: var(--chalk); font-weight: 700; text-decoration-color: var(--y); }
+
+  .pizarra { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-left: 8px; }
+  .nombre { position: relative; margin: 0; font: 700 clamp(1.9rem, 3vw, 2.6rem) / 1.1 var(--hand); width: fit-content; }
+  .nombre.tachado { color: var(--chalk-70); }
+  .nombre.tachado:nth-child(1) { transform: rotate(-3deg); }
+  .nombre.tachado:nth-child(2) { transform: rotate(1.5deg); margin-left: 28px; }
+  .nombre.tachado::after {
+    content: ''; position: absolute; left: -6%; right: -6%; top: 52%;
+    height: 3px; border-radius: 2px; background: var(--red); opacity: 0.85;
+    transform: rotate(-4deg);
+  }
+  .nombre.final { margin-left: 56px; color: var(--y); transform: rotate(-1.5deg); text-shadow: 0 0 3px rgba(247, 223, 30, 0.35); }
+  .nombre.final::after {
+    content: ''; position: absolute; left: 0; right: -4%; bottom: -4px;
+    height: 3px; border-radius: 2px; background: var(--y); opacity: 0.8; transform: rotate(-1deg);
+  }
+  .dias { display: flex; align-items: center; gap: 14px; margin: 22px 0 0 56px; font: 700 1.3rem/1 var(--hand); color: var(--azul); }
+  .palitos { position: relative; display: inline-flex; gap: 5px; height: 30px; }
+  .palitos i { display: block; width: 3px; height: 100%; border-radius: 2px; background: var(--chalk); opacity: 0.85; }
+  .palitos i:nth-child(2) { transform: rotate(3deg); }
+  .palitos i:nth-child(3) { transform: rotate(-2deg); }
+  .palitos i.cruz { position: absolute; left: -4px; top: 50%; width: calc(100% + 8px); height: 3px; transform: rotate(-24deg); }
+
   .como { padding-top: 120px; max-width: 1080px; }
   h2 { margin: 0 0 28px; font: 700 clamp(2rem, 3.2vw, 2.75rem) / 1.05 var(--hand); }
   .como ol {
@@ -187,5 +237,6 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
     .proximas { grid-template-columns: minmax(0, 1fr); }
     .como ol { grid-template-columns: 1fr; }
     .como, .empieza { padding-top: 80px; }
+    .creador { padding-top: 80px; grid-template-columns: 1fr; gap: 32px; }
   }
 </style>
