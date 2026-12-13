@@ -1,12 +1,10 @@
 ---
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import StepVisualizer from '../components/StepVisualizer.astro';
 import Subrayado from '../components/Subrayado.astro';
 import Icono from '../components/Icono.astro';
 import BotonRayosX from '../components/BotonRayosX.astro';
 import BotonSeccion from '../components/BotonSeccion.astro';
-import { pilaSaludar } from '../data/visualizaciones';
 import { temario, totalTemas, buscarTema } from '../data/temario';
 
 const orden = temario.flatMap((s) => s.temas.map((t) => `${s.slug}/${t.slug}`));
@@ -30,59 +28,57 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
             <a class="btn" href="/temario">Ver el temario</a>
           </div>
           <p class="datos">{temario.length} secciones y {totalTemas} temas, de cero a cómo funciona JavaScript por dentro, al día con 2026.</p>
-          <p class="mano" aria-hidden="true">pruébalo aquí al lado<Icono nombre="der" /></p>
 
+          <section class="como" aria-labelledby="como-titulo">
+            <h2 id="como-titulo">Cómo se aprende aquí</h2>
+            <ol>
+              <li><b>Lees poco.</b> Cada lección explica una sola idea, con ejemplos cortos y en español claro.</li>
+              <li><b>Miras al motor.</b> Lo que no se ve (la pila, los scopes, el event loop) se dibuja en el pizarrón, paso a paso.</li>
+              <li><b>Predices.</b> Antes de ciertos pasos, el pizarrón te pregunta qué va a pasar. Adivinar primero es lo que más fija un concepto.</li>
+              <li><b>Practicas.</b> Haces de motor, ordenas la salida de la consola, cazas errores y escribes código real que se corrige mientras escribes.</li>
+            </ol>
+          </section>
+        </div>
+
+        <!-- Las tres puertas de la portada, una debajo de otra: Rayos X, Proyectos y Librerías -->
+        <div class="tarjetas">
           <section class="rayos" aria-labelledby="rayos-titulo">
             <p class="rayos-etq">¿Y con tu propio código?</p>
             <h2 id="rayos-titulo" class="rayos-tit">Rayos <span>X</span></h2>
             <p class="rayos-txt">Escribe o cambia cualquier código y el pizarrón se arma solo: la pila, las variables y la consola, paso a paso. Con desafíos para reforzar lo que aprendes.</p>
             <BotonRayosX texto="Crea tu pizarrón" />
           </section>
-        </div>
-        <div class="demo">
-          <StepVisualizer id="demo" titulo="Dale a «Siguiente»" datos={pilaSaludar} fijarControles={false} />
-
-          <!-- Proyectos y Librerías ya están abiertas: sus proyectos se agregan de a uno -->
-          <div class="proximas">
-            <section class="proxima abierta" style="--c: var(--lila)" aria-labelledby="proyectos-titulo">
-              <p class="proxima-etq">¿Listo para construir?</p>
-              <h2 id="proyectos-titulo" class="proxima-tit">Proyectos</h2>
-              <p class="proxima-txt">30 aplicaciones completas, solo con JavaScript: de un generador de paletas a un tablero que funciona sin conexión. Paso a paso, con pistas y la solución.</p>
-              <BotonSeccion texto="Ver proyectos" href="/proyectos" color="lila" icono="bloques" variante="grande" pronto={false} />
-            </section>
-            <section class="proxima abierta" style="--c: var(--naranja)" aria-labelledby="librerias-titulo">
-              <p class="proxima-etq">¿Y después?</p>
-              <h2 id="librerias-titulo" class="proxima-tit">Librerías</h2>
-              <p class="proxima-txt">10 proyectos con las librerías que se usan en el trabajo: Zod, Prisma, Socket.IO, Chart.js y más, con servidores de Node y Express.</p>
-              <BotonSeccion texto="Ver librerías" href="/librerias" color="naranja" icono="paquete" variante="grande" pronto={false} />
-            </section>
-          </div>
+          <section class="proxima" style="--c: var(--lila)" aria-labelledby="proyectos-titulo">
+            <p class="proxima-etq">¿Listo para construir?</p>
+            <h2 id="proyectos-titulo" class="proxima-tit">Proyectos</h2>
+            <p class="proxima-txt">30 aplicaciones completas, solo con JavaScript: de un generador de paletas a un tablero que funciona sin conexión. Paso a paso, con pistas y la solución.</p>
+            <BotonSeccion texto="Ver proyectos" href="/proyectos" color="lila" icono="bloques" variante="grande" pronto={false} />
+          </section>
+          <section class="proxima" style="--c: var(--naranja)" aria-labelledby="librerias-titulo">
+            <p class="proxima-etq">¿Y después?</p>
+            <h2 id="librerias-titulo" class="proxima-tit">Librerías</h2>
+            <p class="proxima-txt">10 proyectos con las librerías que se usan en el trabajo: Zod, Prisma, Socket.IO, Chart.js y más, con servidores de Node y Express.</p>
+            <BotonSeccion texto="Ver librerías" href="/librerias" color="naranja" icono="paquete" variante="grande" pronto={false} />
+          </section>
         </div>
       </section>
 
       <section class="creador" aria-labelledby="creador-titulo">
+        <p class="anio" aria-hidden="true">1995</p>
         <div class="creador-texto">
-          <p class="creador-etq">¿Quién lo inventó?</p>
-          <h2 id="creador-titulo">Lo escribió <span>Brendan Eich</span>, en diez días</h2>
+          <p class="creador-etq">¿Quién inventó JavaScript?</p>
+          <h2 id="creador-titulo"><span class="quien neon">Brendan Eich</span> <span class="sub">lo escribió en diez días</span></h2>
           <p class="creador-txt">En mayo de 1995, <b>Netscape</b> quería un lenguaje sencillo para su navegador y se lo encargó a <b>Brendan Eich</b>, un programador estadounidense. La primera versión salió en unos <b>diez días</b>. Pasó por dos nombres antes del definitivo, y años después Eich cofundó <b>Mozilla</b>, la organización detrás de Firefox.</p>
           <p class="creador-nota">La historia sigue en <a href="/antes-de-empezar/que-es-javascript-hoy">Qué es JavaScript hoy</a>: cómo pasó de esos diez días a ECMAScript y a una edición nueva cada año.</p>
         </div>
-        <div class="pizarra" role="img" aria-label="Los tres nombres del lenguaje: Mocha y LiveScript tachados, JavaScript subrayado, y diez palitos de tiza por los diez días">
-          <p class="nombre tachado">Mocha</p>
-          <p class="nombre tachado">LiveScript</p>
-          <p class="nombre final">JavaScript</p>
-          <p class="dias"><span class="palitos"><i></i><i></i><i></i><i></i><i class="cruz"></i></span><span class="palitos"><i></i><i></i><i></i><i></i><i class="cruz"></i></span> 10 días</p>
+        <div class="pizarra">
+          <div class="dibujo" role="img" aria-label="Los tres nombres del lenguaje: Mocha y LiveScript tachados, JavaScript subrayado, y diez palitos de tiza por los diez días">
+            <p class="nombre tachado" style="--d:1.2s">Mocha</p>
+            <p class="nombre tachado" style="--d:1.9s">LiveScript</p>
+            <p class="nombre final neon" style="--d:2.6s">JavaScript</p>
+            <p class="dias"><span class="palitos"><i style="--d:3.30s"></i><i style="--d:3.42s"></i><i style="--d:3.54s"></i><i style="--d:3.66s"></i><i style="--d:3.78s" class="cruz"></i></span><span class="palitos"><i style="--d:3.95s"></i><i style="--d:4.07s"></i><i style="--d:4.19s"></i><i style="--d:4.31s"></i><i style="--d:4.43s" class="cruz"></i></span> <span class="dias-txt">10 días</span></p>
+          </div>
         </div>
-      </section>
-
-      <section class="como" aria-labelledby="como-titulo">
-        <h2 id="como-titulo">Cómo se aprende aquí</h2>
-        <ol>
-          <li><b>Lees poco.</b> Cada lección explica una sola idea, con ejemplos cortos y en español claro.</li>
-          <li><b>Miras al motor.</b> Lo que no se ve (la pila, los scopes, el event loop) se dibuja en el pizarrón, paso a paso.</li>
-          <li><b>Predices.</b> Antes de ciertos pasos, el pizarrón te pregunta qué va a pasar. Adivinar primero es lo que más fija un concepto.</li>
-          <li><b>Practicas.</b> Haces de motor, ordenas la salida de la consola, cazas errores y escribes código real que se corrige mientras escribes.</li>
-        </ol>
       </section>
 
       {primera && primeraTema && (
@@ -90,7 +86,7 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
           <h2 id="empieza-titulo">Por dónde empezar</h2>
           <h3><a href={primeraUrl}>{primera.data.titulo}</a></h3>
           <p>{primera.data.resumen}</p>
-          <p class="detalle">Sección {primeraTema.seccion.numero}, {primeraTema.seccion.titulo} · {primera.data.minutos} min · {primera.data.ejercicios.length} ejercicios</p>
+          <p class="detalle">Sección {primeraTema.seccion.numero}, {primeraTema.seccion.titulo} · {primera.data.minutos} min · {primera.data.ejercicios.length} {primera.data.ejercicios.length === 1 ? 'ejercicio' : 'ejercicios'}</p>
           <a class="btn btn--y" href={primeraUrl}>Abrir la lección<Icono nombre="der" /></a>
           {pila && <p class="nota">¿Ya programas en otro lenguaje? Salta directo a <a href={`/${pila.data.seccion}/${pila.data.tema}`}>{pila.data.titulo}</a> y mira al motor por dentro.</p>}
           <p class="nota">El temario completo está en el menú de la izquierda, sección por sección.</p>
@@ -99,11 +95,25 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
   </div>
 </BaseLayout>
 
+<script>
+  // «Quién lo creó»: se escribe con tiza una sola vez, al llegar a la sección; luego se encienden los neones. Sin JS o con «reducir movimiento», queda quieto y completo.
+  function prepararCreador() {
+    const sec = document.querySelector<HTMLElement>('.creador');
+    if (!sec || matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+    sec.classList.add('animar');
+    const obs = new IntersectionObserver((entradas) => {
+      if (entradas.some((e) => e.isIntersecting)) { obs.disconnect(); sec.classList.add('escribir'); }
+    }, { threshold: 0.35 });
+    obs.observe(sec);
+  }
+  prepararCreador();
+</script>
+
 <style>
 
   .portada {
     display: grid;
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 48px;
     align-items: start;
   }
@@ -118,15 +128,11 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
   .acciones { display: flex; flex-wrap: wrap; gap: 12px; }
   .acciones .btn { padding: 13px 18px; font-size: 1rem; }
   .datos { margin: 22px 0 0; max-width: 44ch; font-size: 0.92rem; line-height: 1.5; color: var(--azul); }
-  .mano { display: flex; align-items: center; gap: 8px; margin: 30px 0 0; font: 700 1.5rem/1 var(--hand); color: var(--pink); transform: rotate(-3deg); width: fit-content; }
-  .mano :global(svg) { width: 34px; height: 34px; filter: url(#tiza); }
-  .mano :global(svg path) { stroke-width: 2.9; }
 
   /* Rayos X en la portada: tarjeta de radiografía, con el azul del botón */
+  .tarjetas { display: flex; flex-direction: column; gap: 24px; }
   .rayos {
     position: relative;
-    margin-top: 44px;
-    max-width: 46ch;
     padding: 22px 24px 26px;
     background:
       radial-gradient(90% 120% at 100% 0%, rgba(143, 208, 247, 0.1), transparent 60%),
@@ -141,20 +147,17 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
   .rayos-tit span { color: var(--azul); text-shadow: 0 0 14px rgba(143, 208, 247, 0.55), 0 0 3px rgba(143, 208, 247, 0.6); }
   .rayos-txt { margin: 0 0 20px; font-size: 1.05rem; line-height: 1.6; color: var(--chalk-70); }
 
-  /* Proyectos y Librerías: tarjetas como la de Rayos X, cada una con su color, con borde discontinuo
-     mientras la sección no existe (.abierta: ya existe) */
-  .proximas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 44px; }
+  /* Proyectos y Librerías: tarjetas como la de Rayos X, cada una con su color */
   .proxima {
     display: flex; flex-direction: column; align-items: flex-start;
     padding: 20px 22px 24px;
     background:
       radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--c) 10%, transparent), transparent 60%),
       var(--board-lo);
-    border: 2px dashed color-mix(in srgb, var(--c) 50%, transparent);
+    border: 2px solid color-mix(in srgb, var(--c) 50%, transparent);
     border-radius: var(--r-chalk);
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 5%, transparent), 0 0 24px color-mix(in srgb, var(--c) 6%, transparent);
   }
-  .proxima.abierta { border-style: solid; }
   .proxima-etq { margin: 0; font: 700 1.1rem/1 var(--hand); color: var(--pink); transform: rotate(-2deg); width: fit-content; }
   .proxima-tit { margin: 10px 0 8px; font: 700 clamp(2rem, 2.8vw, 2.5rem) / 1 var(--hand); color: var(--c); text-shadow: 0 0 12px color-mix(in srgb, var(--c) 40%, transparent); }
   .proxima-txt { flex: 1; margin: 0 0 18px; font-size: 0.98rem; line-height: 1.6; color: var(--chalk-70); }
@@ -162,47 +165,115 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
   .proxima :global(.seccion.grande .ico) { width: 26px; height: 26px; }
   .proxima :global(.seccion.grande .txt) { font-size: 1.45rem; }
 
-  /* Quién lo creó: escrito en el pizarrón, sin tarjeta; los nombres viejos tachados con tiza */
+  /* Quién lo creó: destacado en el pizarrón, con «1995» de tiza borrada al fondo.
+     Animación (solo si hay JS y sin «reducir movimiento»): .animar esconde, .escribir lo escribe en orden. */
   .creador {
-    display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 56px; align-items: center;
-    padding-top: 120px; max-width: 1080px;
+    position: relative;
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 56px; align-items: center;
+    margin-top: 64px; padding: 48px 0 8px;
+    border-top: 2px dashed rgba(236, 234, 226, 0.14);
   }
-  .creador-etq { margin: 0 0 10px; font: 700 1.2rem/1 var(--hand); color: var(--pink); transform: rotate(-2deg); width: fit-content; }
-  .creador h2 { margin-bottom: 18px; }
-  .creador h2 span { background: linear-gradient(transparent 82%, var(--y-90) 82% 94%, transparent 94%); }
-  .creador-txt { margin: 0 0 14px; max-width: 58ch; font-size: 1.05rem; line-height: 1.6; color: var(--chalk-70); }
+  .anio {
+    position: absolute; right: -12px; top: -8px; z-index: 0; margin: 0;
+    font: 700 clamp(7rem, 15vw, 13rem) / 1 var(--hand); color: rgba(143, 208, 247, 0.17);
+    text-shadow: 0 0 18px rgba(143, 208, 247, 0.12);
+    transform: rotate(-6deg); pointer-events: none; user-select: none;
+  }
+  .creador-texto, .pizarra { position: relative; z-index: 1; }
+  .creador-etq { margin: 0 0 12px; font: 700 1.35rem/1 var(--hand); color: var(--pink); transform: rotate(-2deg); width: fit-content; }
+  .creador h2 { margin: 0 0 22px; }
+  .quien {
+    position: relative; display: inline-block;
+    font-size: clamp(3rem, 6vw, 5.2rem); line-height: 1;
+  }
+  /* Neón de tiza: la letra sigue siendo de tiza (la textura viene de la fuente); el brillo es el tubo encendido */
+  .neon { color: #fff6a8; text-shadow: var(--neon-on); }
+  .neon::after { box-shadow: var(--neon-raya-on); }
+  .creador {
+    --neon-on: 0 0 2px #fffbe0, 0 0 10px rgba(247, 223, 30, 0.95), 0 0 26px rgba(247, 223, 30, 0.75), 0 0 56px rgba(247, 223, 30, 0.5), 0 0 90px rgba(247, 223, 30, 0.25);
+    --neon-off: 0 0 2px rgba(247, 223, 30, 0.2);
+    --neon-raya-on: 0 0 8px rgba(247, 223, 30, 0.95), 0 0 24px rgba(247, 223, 30, 0.6), 0 0 48px rgba(247, 223, 30, 0.3);
+    --neon-raya-off: 0 0 0 transparent;
+  }
+  .quien::after {
+    content: ''; position: absolute; left: 2%; right: -2%; bottom: -6px;
+    height: 5px; border-radius: 3px; background: var(--y-90); transform: rotate(-1deg); transform-origin: left;
+  }
+  .sub { display: block; margin-top: 14px; font-size: clamp(1.6rem, 2.6vw, 2.2rem); color: var(--chalk); }
+  .creador-txt { margin: 0 0 14px; max-width: 58ch; font-size: 1.1rem; line-height: 1.6; color: var(--chalk-70); }
   .creador-txt b { color: var(--chalk); }
-  .creador-nota { margin: 0; font-size: 0.92rem; color: var(--azul); }
+  .creador-nota { margin: 0; font-size: 0.95rem; color: var(--azul); }
   .creador-nota a { color: var(--chalk); font-weight: 700; text-decoration-color: var(--y); }
 
-  .pizarra { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-left: 8px; }
-  .nombre { position: relative; margin: 0; font: 700 clamp(1.9rem, 3vw, 2.6rem) / 1.1 var(--hand); width: fit-content; }
+  .pizarra { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; padding-left: 8px; }
+  .dibujo { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .nombre { position: relative; margin: 0; font: 700 clamp(2.1rem, 3.4vw, 2.9rem) / 1.1 var(--hand); width: fit-content; }
   .nombre.tachado { color: var(--chalk-70); }
-  .nombre.tachado:nth-child(1) { transform: rotate(-3deg); }
-  .nombre.tachado:nth-child(2) { transform: rotate(1.5deg); margin-left: 28px; }
-  .nombre.tachado::after {
-    content: ''; position: absolute; left: -6%; right: -6%; top: 52%;
-    height: 3px; border-radius: 2px; background: var(--red); opacity: 0.85;
-    transform: rotate(-4deg);
-  }
-  .nombre.final { margin-left: 56px; color: var(--y); transform: rotate(-1.5deg); text-shadow: 0 0 3px rgba(247, 223, 30, 0.35); }
-  .nombre.final::after {
-    content: ''; position: absolute; left: 0; right: -4%; bottom: -4px;
-    height: 3px; border-radius: 2px; background: var(--y); opacity: 0.8; transform: rotate(-1deg);
-  }
-  .dias { display: flex; align-items: center; gap: 14px; margin: 22px 0 0 56px; font: 700 1.3rem/1 var(--hand); color: var(--azul); }
-  .palitos { position: relative; display: inline-flex; gap: 5px; height: 30px; }
-  .palitos i { display: block; width: 3px; height: 100%; border-radius: 2px; background: var(--chalk); opacity: 0.85; }
-  .palitos i:nth-child(2) { transform: rotate(3deg); }
-  .palitos i:nth-child(3) { transform: rotate(-2deg); }
-  .palitos i.cruz { position: absolute; left: -4px; top: 50%; width: calc(100% + 8px); height: 3px; transform: rotate(-24deg); }
+  .nombre.tachado:nth-child(1) { rotate: -3deg; }
+  .nombre.tachado:nth-child(2) { rotate: 1.5deg; margin-left: 28px; }
+  .nombre::after { content: ''; position: absolute; height: 3px; border-radius: 2px; transform-origin: left; }
+  .nombre.tachado::after { left: -6%; right: -6%; top: 52%; background: var(--red); opacity: 0.85; transform: rotate(-4deg); }
+  .nombre.final { margin-left: 56px; rotate: -1.5deg; }
+  .nombre.final::after { left: 0; right: -4%; bottom: -4px; background: var(--y); opacity: 0.8; transform: rotate(-1deg); }
+  .dias { display: flex; align-items: center; gap: 14px; margin: 22px 0 0 56px; font: 700 1.35rem/1 var(--hand); color: var(--azul); }
+  .palitos { position: relative; display: inline-flex; gap: 5px; height: 32px; }
+  .palitos i { display: block; width: 3px; height: 100%; border-radius: 2px; background: var(--chalk); opacity: 0.85; transform-origin: bottom; }
+  .palitos i:nth-child(2) { rotate: 3deg; }
+  .palitos i:nth-child(3) { rotate: -2deg; }
+  .palitos i.cruz { position: absolute; left: -4px; top: 50%; width: calc(100% + 8px); height: 3px; rotate: -24deg; transform-origin: left; }
 
-  .como { padding-top: 120px; max-width: 1080px; }
+  /* Estado inicial de la animación */
+  .creador.animar :is(.quien, .nombre, .dias-txt) { clip-path: inset(-60% 100% -60% -20%); }
+  .creador.animar :is(.quien, .nombre)::after { transform: rotate(-1deg) scaleX(0); }
+  .creador.animar .nombre.tachado::after { transform: rotate(-4deg) scaleX(0); }
+  .creador.animar .palitos i { transform: scaleY(0); }
+  .creador.animar .palitos i.cruz { transform: scaleX(0); }
+  .creador.animar .anio { opacity: 0; }
+
+  /* Escribiendo */
+  .creador.escribir .anio { animation: aparecer 1.6s ease-out both; }
+  .creador.escribir .quien { animation: escribir 0.9s steps(14, end) 0.15s both, neon-encender 1.3s linear 1.6s both, neon-zumbido 6s linear 2.9s infinite; }
+  .creador.escribir .quien::after { animation: raya-sub 0.35s ease-out 1.05s both, neon-raya 1.3s linear 1.6s both, neon-raya-zumbido 6s linear 2.9s infinite; }
+  .creador.escribir .nombre { animation: escribir 0.5s steps(10, end) var(--d) both; }
+  .creador.escribir .nombre.tachado::after { animation: raya-tacha 0.25s ease-in calc(var(--d) + 0.5s) both; }
+  .creador.escribir .nombre.final::after { animation: raya-sub 0.3s ease-out calc(var(--d) + 0.55s) both, neon-raya 1.3s linear calc(var(--d) + 1s) both, neon-raya-zumbido 7s linear calc(var(--d) + 2.3s) infinite; }
+  .creador.escribir .palitos i { animation: palito 0.12s ease-out var(--d) both; }
+  .creador.escribir .palitos i.cruz { animation: raya-cruz 0.15s ease-out var(--d) both; }
+  .creador.escribir .dias-txt { animation: escribir 0.4s steps(7, end) 4.6s both; }
+  .creador.escribir .nombre.final { animation: escribir 0.6s steps(10, end) var(--d) both, neon-encender 1.3s linear calc(var(--d) + 1s) both, neon-zumbido 7s linear calc(var(--d) + 2.3s) infinite; }
+
+  @keyframes escribir { from { clip-path: inset(-60% 100% -60% -20%); } to { clip-path: inset(-60% -20% -60% -20%); } }
+  @keyframes raya-sub { from { transform: rotate(-1deg) scaleX(0); } to { transform: rotate(-1deg) scaleX(1); } }
+  @keyframes raya-tacha { from { transform: rotate(-4deg) scaleX(0); } to { transform: rotate(-4deg) scaleX(1); } }
+  @keyframes palito { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @keyframes raya-cruz { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+  /* Encendido con parpadeo, como un tubo que arranca; luego un zumbido con alguna caída breve */
+  @keyframes neon-encender {
+    0%, 12%, 22%, 40%, 46% { color: #b9a73a; text-shadow: var(--neon-off); }
+    10%, 18%, 30%, 44%, 60%, 100% { color: #fff6a8; text-shadow: var(--neon-on); }
+  }
+  @keyframes neon-zumbido {
+    0%, 90%, 93%, 96%, 100% { color: #fff6a8; text-shadow: var(--neon-on); }
+    91.5%, 94.5% { color: #d9c74a; text-shadow: var(--neon-off); }
+  }
+  @keyframes neon-raya {
+    0%, 12%, 22%, 40%, 46% { box-shadow: var(--neon-raya-off); opacity: 0.55; }
+    10%, 18%, 30%, 44%, 60%, 100% { box-shadow: var(--neon-raya-on); opacity: 1; }
+  }
+  @keyframes neon-raya-zumbido {
+    0%, 90%, 93%, 96%, 100% { box-shadow: var(--neon-raya-on); opacity: 1; }
+    91.5%, 94.5% { box-shadow: var(--neon-raya-off); opacity: 0.6; }
+  }
+
+  /* Cómo se aprende aquí: dentro de la portada, debajo de los datos, en una columna */
+  .como { margin-top: 48px; padding-top: 32px; border-top: 2px dashed rgba(236, 234, 226, 0.14); }
+  .como h2 { margin-bottom: 22px; font-size: clamp(1.7rem, 2.4vw, 2.1rem); }
   h2 { margin: 0 0 28px; font: 700 clamp(2rem, 3.2vw, 2.75rem) / 1.05 var(--hand); }
   .como ol {
     list-style: none; margin: 0; padding: 0;
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 30px 56px;
+    display: grid; grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
     counter-reset: paso;
   }
   .como li { position: relative; padding-left: 52px; font-size: 1.05rem; line-height: 1.6; color: var(--chalk-70); max-width: 52ch; counter-increment: paso; }
@@ -217,7 +288,8 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
   }
   .como b { color: var(--chalk); }
 
-  .empieza { padding-top: 120px; max-width: 62ch; }
+  .empieza { margin-top: 64px; padding-top: 48px; border-top: 2px dashed rgba(236, 234, 226, 0.14); }
+  .empieza > * { max-width: 680px; }
   .empieza h2 { margin-bottom: 18px; }
   .empieza h3 { margin: 0 0 10px; font: 700 clamp(1.7rem, 2.6vw, 2.2rem) / 1.1 var(--hand); }
   .empieza h3 a { color: var(--chalk); text-decoration: none; background: linear-gradient(transparent 82%, var(--y-90) 82% 94%, transparent 94%); }
@@ -231,12 +303,10 @@ const primeraTema = primera ? buscarTema(primera.data.seccion, primera.data.tema
   @media (max-width: 1280px) {
     .portada { grid-template-columns: minmax(0, 1fr); gap: 40px; }
     h1 { max-width: 16ch; }
-    .mano { display: none; }
   }
   @media (max-width: 720px) {
-    .proximas { grid-template-columns: minmax(0, 1fr); }
-    .como ol { grid-template-columns: 1fr; }
-    .como, .empieza { padding-top: 80px; }
-    .creador { padding-top: 80px; grid-template-columns: 1fr; gap: 32px; }
+    .empieza { margin-top: 48px; padding-top: 36px; }
+    .creador { margin-top: 48px; padding-top: 36px; grid-template-columns: 1fr; gap: 32px; }
+    .anio { right: 0; }
   }
 </style>

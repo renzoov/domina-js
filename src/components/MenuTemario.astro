@@ -157,7 +157,8 @@ const retos = new Map((await getCollection('retos')).map((r) => [r.data.seccion,
     display: grid; place-items: center;
     width: 26px; height: 26px;
     font: 700 0.95rem/1 var(--hand);
-    border: 2px solid var(--chalk-45);
+    color: var(--y);
+    border: 2px solid rgba(247, 223, 30, 0.5);
     border-radius: 48% 52% 45% 55% / 55% 45% 52% 48%;
   }
   .cuantos { font: 400 0.75rem var(--mono); color: var(--chalk-70); }
